@@ -9,6 +9,8 @@ from scriptrag.retrieve.base import (
 )
 from scriptrag.retrieve.bm25 import BM25Retriever
 from scriptrag.retrieve.dense import DenseRetriever
+from scriptrag.retrieve.fusion import FusedChunk, reciprocal_rank_fusion
+from scriptrag.retrieve.hybrid import HybridRetriever
 from scriptrag.retrieve.registry import (
     ALL_CONFIGURATIONS,
     IMPLEMENTED,
@@ -25,9 +27,12 @@ __all__ = [
     "ChunkFilter",
     "DenseRetriever",
     "FilterError",
+    "FusedChunk",
+    "HybridRetriever",
     "Result",
     "Retriever",
     "UnknownRetrieverError",
     "available_retrievers",
     "build_retrievers",
+    "reciprocal_rank_fusion",
 ]

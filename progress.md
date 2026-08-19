@@ -530,10 +530,69 @@ calls in the test suite** — Bedrock is stubbed with an injected fake client.
 
 ---
 
+## Step 6 — Hybrid fusion (RRF) ✅
+
+**Status:** complete, awaiting review. Pure code, no additional spend.
+
+### What it produced
+
+| configuration | recall@10 | success@10 | MRR | nDCG@10 | p50 ms |
+|---|---|---|---|---|---|
+| bm25 | 0.769 | 0.769 | 0.529 | 0.585 | 19 |
+| dense | 0.692 | 0.769 | **0.625** | 0.600 | 333 |
+| **hybrid** | **0.846** | **0.923** | 0.589 | **0.645** | 332 |
+
+| | complete misses | answers at rank 1 |
+|---|---|---|
+| bm25 | 3 | 6 / 13 |
+| dense | 3 | 7 / 13 |
+| **hybrid** | **1** | 6 / 13 |
+
+**Hybrid is not a clean win, and that is the useful result.** It takes
+recall@10, success@10 and nDCG@10, but loses MRR to dense.
+
+Fusion captures the union and dilutes the top. Every query either arm could
+answer, hybrid answers — complete misses fall from three to one. But a chunk
+only *one* arm found scores roughly half of one both arms found, so it lands
+mid-pack rather than first: *out damned spot* 1 → 8, *a prince meets his
+father's ghost* 1 → 6.
+
+That is RRF working as designed. It is also the case for step 7: **hybrid gives
+the best candidate pool (12 of 13 answered somewhere in the top ten), and a
+reranker's job is to restore precision at the top of it.** A reranker cannot
+recover a chunk that was never retrieved, so maximising coverage first and
+fixing the ordering second is the right order.
+
+### What was built
+
+| Module | Purpose |
+|---|---|
+| `retrieve/fusion.py` | `reciprocal_rank_fusion` — ranks in, fused order out. No I/O, no config. |
+| `retrieve/hybrid.py` | `HybridRetriever` behind the same protocol as the other arms. |
+| `retrieve/base.py` | `Result.component_ranks` — which arm found this, and where. |
+
+### Decisions taken
+
+| Decision | Reasoning |
+|---|---|
+| Fuse **ranks**, not scores | BM25 gives ~0-40, dense gives [0,1]. Every normalisation is a decision with no right answer: min-max is dominated by outliers, z-scores assume a distribution neither arm has, and both shift with how many candidates were fetched. |
+| `k = 60` | Flattens the top so rank 1 and rank 2 differ by under 2%, which is what makes cross-arm agreement beat single-arm enthusiasm. A small `k` makes fusion a near-copy of whichever arm ranked first — pinned by a test that flips the winner between `k=0.5` and `k=60`. |
+| Arms searched to depth 50, not `k` | A chunk BM25 ranks 2nd and dense ranks 30th cannot surface if each arm is asked for ten. This is the knob separating hybrid from an expensive BM25. |
+| Filters applied per arm | Filtering after fusion would let non-matching chunks occupy candidate slots and shrink the pool. |
+| One arm failing fails the search | A silent degrade to BM25 would still be labelled `hybrid`; in an evaluation a plausible wrong number is worse than an error. |
+| `Result.component_ranks` recorded | "Only one arm found this" is the most useful thing to know when a fused result looks wrong. |
+| Arms run sequentially | Dense dominates at ~330ms; concurrency would save almost nothing. |
+
+### Quality gates
+
+ruff clean, `mypy --strict` clean, **547 tests passing**, no network calls in the
+test suite. The fusion arithmetic is checked against hand-computed values.
+
+---
+
 ## Remaining steps
 
 | # | Step | Notes |
 |---|---|---|
-| 6 | Hybrid fusion (RRF) | **Next.** Both arms now return comparable scores. |
-| 7 | Reranking via Cohere Rerank on Bedrock | |
+| 7 | Reranking via Cohere Rerank on Bedrock | **Next.** Hybrid supplies the candidate pool; the reranker restores precision at the top. Access already verified. |
 | 8 | Final comparison across all four configurations | The numbers the project exists to produce. |

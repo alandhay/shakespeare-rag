@@ -76,6 +76,11 @@ class BM25Retriever:
     def fingerprint(self) -> str:
         return self._index.fingerprint
 
+    @property
+    def chunks(self) -> list[Chunk]:
+        """The chunk record, in index order. Shared with the hybrid arm."""
+        return list(self._chunks)
+
     def search(
         self, query: str, k: int = 10, filters: dict[str, Any] | None = None
     ) -> list[Result]:

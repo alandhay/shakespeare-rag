@@ -35,9 +35,13 @@ class Result:
     chunk: Chunk
     score: float
     rank: int
-    #: Which configuration produced this, e.g. ``"bm25"``. Carried through
-    #: fusion so a hybrid result can say where each candidate came from.
+    #: Which configuration produced this, e.g. ``"bm25"``.
     retriever: str
+    #: For fused results, the rank this chunk held in each contributing arm,
+    #: e.g. ``(("bm25", 3), ("dense", 1))``. Empty for a single-arm retriever.
+    #: Recorded because "only one arm found this" is the single most useful
+    #: thing to know when a hybrid result looks wrong.
+    component_ranks: tuple[tuple[str, int], ...] = ()
 
     @property
     def chunk_id(self) -> str:

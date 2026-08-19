@@ -328,8 +328,8 @@ class TestBuildQuery:
 
 class TestRegistry:
     def test_unimplemented_configuration_says_which_step(self) -> None:
-        with pytest.raises(UnknownRetrieverError, match="step 6"):
-            build_retrievers(Config(), ["hybrid"])
+        with pytest.raises(UnknownRetrieverError, match="step 7"):
+            build_retrievers(Config(), ["reranked"])
 
     def test_unknown_configuration_lists_the_known_ones(self) -> None:
         with pytest.raises(UnknownRetrieverError, match="Known: bm25"):

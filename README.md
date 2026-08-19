@@ -25,7 +25,7 @@ Built in reviewable steps. Current position:
 - [x] **3. BM25 index and retriever, end-to-end CLI search**
 - [x] **4. Eval harness and golden-set builder CLI**
 - [x] **5. Dense retrieval via Cohere Embed on Bedrock**
-- [ ] 6. Hybrid fusion (RRF)
+- [x] **6. Hybrid fusion (RRF)**
 - [ ] 7. Reranking via Cohere Rerank on Bedrock
 - [ ] 8. Final comparison across all four configurations
 
@@ -99,7 +99,7 @@ A [`justfile`](justfile) wraps the common ones. Install the runner with
 | Re-split container | `just export-works` | `uv run scriptrag export-works` |
 | Chunk + parse stats | `just chunk` | `uv run scriptrag chunk` |
 | Build indexes | `just index` | `uv run scriptrag index` |
-| Search | `just search "..."` | `uv run scriptrag search "..."` |
+| Search | `just search "..."` | `uv run scriptrag search "..." --using hybrid` |
 | Golden set | `just golden add "..."` | `uv run scriptrag golden add "..."` |
 | Evaluate | `just eval` | `uv run scriptrag eval` |
 | Cost of embedding | `just index-dry-run` | `uv run scriptrag index --dense --dry-run` |
@@ -138,6 +138,8 @@ src/scriptrag/
     base.py        Retriever protocol, Result, validated metadata filters
     bm25.py        BM25Retriever
     dense.py       DenseRetriever
+    fusion.py      reciprocal rank fusion
+    hybrid.py      HybridRetriever
     registry.py    build configurations by name
   eval/
     metrics.py     recall, success, MRR, nDCG, percentiles -- pure functions
@@ -529,6 +531,89 @@ and quietly making the comparison unfair. At 2,067 chunks the over-fetch is a
 full scan and costs milliseconds — at real scale the predicate would need
 pushing down, and would then need testing on both paths.
 
+### Step 6 results — hybrid fusion, and the trade it makes
+
+| configuration | n | recall@10 | success@10 | MRR | nDCG@10 | p50 ms |
+|---|---|---|---|---|---|---|
+| **overall** — bm25 | 13 | 0.769 | 0.769 | 0.529 | 0.585 | 19 |
+| **overall** — dense | 13 | 0.692 | 0.769 | **0.625** | 0.600 | 333 |
+| **overall** — hybrid | 13 | **0.846** | **0.923** | 0.589 | **0.645** | 332 |
+
+**Hybrid is not a clean win, and the shape of the loss is the interesting part.**
+It takes recall@10, success@10 and nDCG@10, but *loses MRR to dense*.
+
+Rank of the first correct answer, per query:
+
+| type | bm25 | dense | hybrid | query |
+|---|---|---|---|---|
+| lexical | 1 | 1 | 1 | *a horse a horse my kingdom for a horse* |
+| lexical | 1 | 8 | 2 | *friends romans countrymen* |
+| lexical | 4 | 1 | 1 | *if music be the food of love* |
+| lexical | **1** | MISS | **8** | *out damned spot* |
+| lexical | 1 | 1 | 1 | *the quality of mercy* |
+| lexical | 10 | 1 | 2 | *to be or not to be* |
+| lexical | **1** | MISS | **6** | *tomorrow and tomorrow and tomorrow* |
+| semantic | 3 | 1 | 1 | *a king divides his kingdom* |
+| semantic | 1 | 2 | 1 | *a moneylender demands a pound of flesh* |
+| semantic | MISS | **1** | **6** | *a prince meets his father's ghost* |
+| semantic | 5 | 2 | 1 | *a shipwrecked woman disguises herself* |
+| semantic | MISS | **1** | **5** | *the two brothers argue about the inheritance* |
+| semantic | MISS | MISS | MISS | *two young lovers meet at a feast* |
+
+| | complete misses | answers at rank 1 |
+|---|---|---|
+| bm25 | 3 | 6 / 13 |
+| dense | 3 | 7 / 13 |
+| **hybrid** | **1** | 6 / 13 |
+
+**Fusion captures the union and dilutes the top.** Every query either arm could
+answer, hybrid answers — complete misses drop from three to one. But a chunk
+only *one* arm found scores roughly half of one both arms found, so those
+answers land mid-pack instead of first: *out damned spot* goes 1 → 8, *the
+prince meets his father's ghost* goes 1 → 6.
+
+That is RRF working as designed, not a bug. It is also precisely the case for
+step 7: **hybrid produces the best candidate pool (12 of 13 queries answered
+somewhere in the top ten), and a reranker's job is to restore precision at the
+top of that pool.** A reranker cannot recover a chunk that was never retrieved,
+so maximising coverage first and fixing the ordering second is the right order.
+
+**Latency:** hybrid costs about what dense costs (~332ms), because both must
+embed the query. BM25's ~19ms is noise beside the Bedrock round trip. The arms
+run sequentially; running them concurrently would save almost nothing, since
+dense dominates.
+
+### Design notes for step 6
+
+**RRF fuses ranks, not scores.** BM25 returns unbounded scores around 0-40 here;
+dense returns cosine similarities in `[0, 1]`. Combining those directly means
+normalising, and every normalisation is a decision with no obviously right
+answer — min-max is dominated by whichever arm produced an outlier, z-scores
+assume a distribution neither arm has, and both shift depending on how many
+candidates you happened to fetch. Ranks sidestep all of it.
+
+**`k = 60` deliberately flattens the top.** A chunk's contribution is
+`1 / (k + rank)`, so rank 1 gives 1/61 and rank 2 gives 1/62 — within 2%. That
+is what makes agreement between arms beat enthusiasm from one. A small `k` would
+make fusion a near-copy of whichever arm ranked first; the tests pin this by
+showing the winner flips between `k=0.5` and `k=60`.
+
+**Each arm is searched to `fusion_candidate_k` (50), not `k`.** A chunk BM25
+ranks 2nd and dense ranks 30th cannot surface if each arm is only asked for ten.
+That depth is the main knob separating hybrid from an expensive BM25.
+
+**Filters go to each arm, not after fusion.** Filtering afterwards would let
+non-matching chunks occupy candidate slots and silently shrink the pool.
+
+**One arm failing fails the search.** A hybrid that quietly degrades to BM25
+when Bedrock is unavailable would return results labelled `hybrid` that are
+nothing of the sort — and in an evaluation a plausible wrong number is worse
+than an error.
+
+**Every result records its component ranks** (`(("bm25", 3), ("dense", 1))`),
+because "only one arm found this" is the single most useful thing to know when
+a fused result looks wrong.
+
 ## Testing
 
 `uv run pytest`. The suite makes **no network calls**: the S3 path is exercised
@@ -537,8 +622,7 @@ so far is the cache, the cleaning pipeline, both sources, the container splitter
 the export and its manifest, the parser, the chunker, the analysis chain, the
 chunk record, the BM25 index, metadata filters, retrieval, the metrics, the
 golden set, the harness, the report, config resolution, ingestion failure
-handling, and the CLI's exit codes and JSON output — **446 tests, 95% line
-coverage**.
+handling, and the CLI's exit codes and JSON output — **547 tests**.
 
 `tests/test_corpus_integration.py` additionally runs the real corpus end to end:
 no table-of-contents entry goes missing, plays and poems classify correctly,

@@ -515,9 +515,11 @@ class TestEvalCommand:
         assert not list((tmp_path / "results").glob("2*"))
 
     def test_unbuilt_configuration_says_which_step(self, evaluable: Path) -> None:
-        result = runner.invoke(app, ["eval", "-C", "hybrid"])
+        result = runner.invoke(app, ["eval", "-C", "reranked"])
         assert result.exit_code == 2
-        assert "step 6" in result.stdout
+        # Whitespace-collapsed: rich wraps to the terminal width, so the
+        # phrase can straddle a newline.
+        assert "step 7" in " ".join(result.stdout.split())
 
     def test_a_missing_vector_index_is_reported_not_fatal(self, evaluable: Path) -> None:
         """Without --dense there are no vectors; evaluate BM25 and say so."""

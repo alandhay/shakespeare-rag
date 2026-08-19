@@ -17,19 +17,21 @@ from scriptrag.logging import get_logger
 from scriptrag.retrieve.base import Retriever
 from scriptrag.retrieve.bm25 import BM25Retriever
 from scriptrag.retrieve.dense import DenseRetriever
+from scriptrag.retrieve.hybrid import HybridRetriever
 
 log = get_logger(__name__)
 
 #: Every configuration the project will compare, in the order they are built.
 ALL_CONFIGURATIONS = ("bm25", "dense", "hybrid", "reranked")
 #: What can be constructed today.
-IMPLEMENTED = ("bm25", "dense")
+IMPLEMENTED = ("bm25", "dense", "hybrid")
 #: Which build step brings each of the rest.
-_ARRIVES_IN = {"hybrid": 6, "reranked": 7}
+_ARRIVES_IN = {"reranked": 7}
 
 _BUILDERS: dict[str, Callable[[Config], Retriever]] = {
     "bm25": BM25Retriever.from_config,
     "dense": DenseRetriever.from_config,
+    "hybrid": HybridRetriever.from_config,
 }
 
 
