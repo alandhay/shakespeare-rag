@@ -48,6 +48,7 @@ concepts for readers new to retrieval.
 - [The evaluation harness](#the-evaluation-harness)
 - [The golden set](#the-golden-set)
 - [Testing and CI](#testing-and-ci)
+- [The chat front end](#the-chat-front-end)
 - [What went wrong](#what-went-wrong)
 - [What I would do next](#what-i-would-do-next)
 - [The written record](#the-written-record)
@@ -239,6 +240,7 @@ A [`justfile`](justfile) wraps the common ones. Install the runner with
 | Check golden set | `just golden validate` | `uv run scriptrag golden validate` |
 | Import external queries | — | `uv run scriptrag golden import <file.jsonl>` |
 | Evaluate | `just eval` | `uv run scriptrag eval` |
+| Chat front end | — | `uv run scriptrag serve` |
 | Cost of embedding | `just index-dry-run` | `uv run scriptrag index --dense --dry-run` |
 | Build vectors (**costs money**) | `just index-dense` | `uv run scriptrag index --dense` |
 | Clear cache | `just cache-clear` | `uv run scriptrag cache-clear` |
@@ -704,7 +706,7 @@ retriever tends to ask the questions it can already answer.**
 ## Testing and CI
 
 ```bash
-uv run pytest        # 610 tests
+uv run pytest        # 665 tests
 uv run mypy          # --strict, clean
 uv run ruff check src tests
 ```
@@ -799,6 +801,110 @@ Deliberately out of scope, as set by the brief: agents and tool-calling, a web
 UI or API server, query rewriting and HyDE, multi-hop retrieval, and fine-tuning.
 
 ---
+
+## The chat front end
+
+> On the `feature/chat-ui` branch. A web UI was **explicitly out of scope** in
+> the original brief; this was added afterwards as a separate concern. Nothing
+> under `src/scriptrag/serve/` is imported by the indexing, retrieval or
+> evaluation paths, so the measured system is unchanged by its presence.
+
+```bash
+uv sync --all-groups
+uv run scriptrag serve            # http://127.0.0.1:8000
+```
+
+Describe a scene or quote a line; it returns **the whole scene, sonnet or poem**,
+verbatim, with attribution.
+
+### What it adds, and what it deliberately does not
+
+**Nothing is generated.** No model writes prose here. Every line returned is a
+verbatim slice of the corpus with its work, act and scene attached. On a corpus
+where the exact words are the point, a fluent paraphrase is the worst possible
+failure: confident, plausible, and undetectable by the reader.
+
+**Retrieval returns chunks; readers want passages.** A chunk is the unit an
+index can score. [`passage.py`](src/scriptrag/passage.py) reassembles the whole
+unit around it, exploiting the invariant asserted at chunking time — chunk text
+is a verbatim slice of its document, with recorded offsets — so the passage is
+re-sliced from the source rather than stitched from chunk texts. Anything the
+chunker skipped between two parts is therefore restored rather than lost twice.
+
+The corpus contains four shapes, and each is handled as itself:
+
+| shape | unit returned | why |
+|---|---|---|
+| play scene | every chunk sharing `(doc_id, act, scene)`, re-sliced | the unit a reader asks for |
+| sonnet | one numbered sonnet | `THE SONNETS` is one document holding 154 poems |
+| short poem | the whole work | *The Phoenix and the Turtle* is 2,000 characters |
+| long poem | the matched chunk, flagged `complete: false` | *Venus and Adonis* has no unit smaller than the work |
+
+**One chunk can belong to several passages.** A chunk of the sonnets covers four
+or five whole poems, so the chunk id alone cannot say which was meant. The query
+text disambiguates, falling back to the section the chunk opens in. Getting this
+wrong is invisible: it returns a real sonnet, correctly typeset and correctly
+attributed, that simply is not the one asked for.
+
+**The query is classified, and the classification does not choose the
+retriever.** [`serve/reading.py`](src/scriptrag/serve/reading.py) reads a
+question as lexical or semantic from shallow, inspectable signals — a quoted
+phrase, an opening like *"the line about"*, a narrative verb, or Early Modern
+forms like *thee* and *hath*, which are the single most reliable lexical signal
+on this corpus. The reading is **shown to the reader with its reasons**, so it
+can be argued with.
+
+It is not allowed to route. Routing by query type is exactly the recommendation
+that 50 golden queries reversed, and a UI that re-introduced it would make the
+system worse while looking cleverer. The answer always comes from the
+best-measured configuration available — `reranked`, falling back through
+`hybrid`, `dense`, `bm25` when an index or Bedrock is absent.
+
+### The interface
+
+Alongside the passage it shows the attribution, who is on stage, the location,
+and — behind a disclosure — the configuration used, the elapsed time, the chunk
+id, the character offsets, and which arms found it and at what rank. Speaker
+cues and stage directions are styled as a printed playtext sets them, and query
+terms are highlighted, but the characters are never altered.
+
+### API
+
+| route | purpose |
+|---|---|
+| `POST /api/ask` | `{query, configuration?, alternatives?, filters?}` → answer, alternatives, neighbouring passages |
+| `GET /api/passage/{chunk_id}?query=` | expand one chunk on demand |
+| `GET /api/health` | chunk count, works, fingerprint, which configurations are available |
+| `GET /api/works` | every work title |
+| `GET /api/docs` | generated OpenAPI documentation |
+
+`serve` binds to localhost by default. It exposes the whole corpus, and on the
+dense and reranked paths it spends money per query; neither belongs on a public
+interface without thought.
+
+### A failure this surfaced
+
+Building the demo turned up something the golden set does not cover. The brief's
+own flagship semantic example — *"the scene where the two brothers argue about
+the inheritance"* — returns the wrong scene:
+
+| configuration | rank 1 |
+|---|---|
+| dense | **As You Like It, I.i** — correct |
+| bm25 | 1 Henry VI, II.v |
+| hybrid | 1 Henry VI, II.v |
+| reranked | Julius Caesar, IV.i |
+
+Dense finds it. RRF then dilutes that confident single-arm answer with BM25's
+confident wrong ones, so the correct scene is not in hybrid's candidate pool at
+all — and the reranker, which wraps hybrid, **cannot promote a chunk it was
+never handed**. Both of those are behaviours this README already documents; what
+is new is seeing them combine on the project's own headline example.
+
+It is invisible to the harness because that query is not in the 50-query golden
+set. The fix is not to re-tune on one query — that is precisely the mistake
+recorded as entry 11 — but to add it to the golden set and re-measure. Until
+that happens it is recorded here rather than quietly left in a demo.
 
 ## The written record
 

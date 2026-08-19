@@ -1,0 +1,866 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Which scene was it?</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Spectral:ital,wght@0,300;0,400;0,500;0,600;1,300;1,400&family=Archivo:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+  /* A prompt book: playbook blue and gilt on a rehearsal-copy ground.
+     Verse is set in Spectral, the chrome in Archivo, the machinery in mono. */
+  :root {
+    --paper:     #EFF1EE;
+    --card:      #FBFCFA;
+    --sunk:      #E4E7E3;
+    --ink:       #1A1E1B;
+    --ink-soft:  #4E5651;
+    --ink-faint: #868D88;
+    --rule:      #D6DAD5;
+    --rule-soft: #E4E7E3;
+    --blue:      #1F3A5F;
+    --blue-wash: #E3E9F1;
+    --gilt:      #8A6A1F;
+    --stage:     #6E7A72;
+
+    --serif: "Spectral", Georgia, "Times New Roman", serif;
+    --sans: "Archivo", "Helvetica Neue", Arial, sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --paper:     #121513;
+      --card:      #1A1E1B;
+      --sunk:      #222724;
+      --ink:       #E8EBE7;
+      --ink-soft:  #AEB5AF;
+      --ink-faint: #767D78;
+      --rule:      #2C322D;
+      --rule-soft: #232823;
+      --blue:      #9CBBE0;
+      --blue-wash: #1B2634;
+      --gilt:      #D6B25E;
+      --stage:     #8E9A92;
+    }
+  }
+  :root[data-theme="dark"] {
+    --paper:     #121513;
+    --card:      #1A1E1B;
+    --sunk:      #222724;
+    --ink:       #E8EBE7;
+    --ink-soft:  #AEB5AF;
+    --ink-faint: #767D78;
+    --rule:      #2C322D;
+    --rule-soft: #232823;
+    --blue:      #9CBBE0;
+    --blue-wash: #1B2634;
+    --gilt:      #D6B25E;
+    --stage:     #8E9A92;
+  }
+
+  * { box-sizing: border-box; }
+
+  html { height: 100%; }
+
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--sans);
+    font-size: 16px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    display: flex;
+    flex-direction: column;
+  }
+
+  button, input, select { font: inherit; color: inherit; }
+  :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; border-radius: 3px; }
+
+  /* ------------------------------------------------------------ masthead */
+
+  header {
+    flex: 0 0 auto;
+    border-bottom: 1px solid var(--rule);
+    background: var(--card);
+    padding: .85rem clamp(1rem, 4vw, 2rem);
+    display: flex;
+    align-items: baseline;
+    gap: .75rem 1.25rem;
+    flex-wrap: wrap;
+  }
+  header h1 {
+    margin: 0;
+    font-family: var(--serif);
+    font-size: 1.22rem;
+    font-weight: 600;
+    letter-spacing: -.01em;
+  }
+  header .sub {
+    font-size: .84rem;
+    color: var(--ink-soft);
+    max-width: 46ch;
+  }
+  header .spacer { flex: 1; }
+
+  .status {
+    font-family: var(--mono);
+    font-size: .7rem;
+    color: var(--ink-faint);
+    display: flex;
+    align-items: center;
+    gap: .45rem;
+    white-space: nowrap;
+  }
+  .dot { width: .5rem; height: .5rem; border-radius: 50%; background: var(--ink-faint); }
+  .dot.ok { background: #4E8C5F; }
+  .dot.bad { background: #B04A3E; }
+
+  select {
+    background: var(--paper);
+    border: 1px solid var(--rule);
+    border-radius: 4px;
+    padding: .28rem .5rem;
+    font-family: var(--mono);
+    font-size: .74rem;
+  }
+
+  /* ------------------------------------------------------------- transcript */
+
+  main {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    padding: clamp(1rem, 3vw, 2rem) clamp(1rem, 4vw, 2rem) 1rem;
+  }
+  .thread {
+    max-width: 54rem;
+    margin-inline: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+  }
+
+  .opening {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    padding: clamp(1rem, 4vw, 2.5rem) 0;
+  }
+  .opening h2 {
+    margin: 0;
+    font-family: var(--serif);
+    font-size: clamp(1.5rem, 1.1rem + 1.6vw, 2.1rem);
+    font-weight: 400;
+    line-height: 1.2;
+    max-width: 22ch;
+    text-wrap: balance;
+  }
+  .opening p { margin: 0; color: var(--ink-soft); max-width: 56ch; font-size: .95rem; }
+  .examples { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .35rem; }
+  .example {
+    background: var(--card);
+    border: 1px solid var(--rule);
+    border-radius: 999px;
+    padding: .42rem .85rem;
+    font-size: .84rem;
+    color: var(--ink-soft);
+    cursor: pointer;
+    text-align: left;
+    transition: border-color .15s ease, color .15s ease;
+  }
+  .example:hover { border-color: var(--blue); color: var(--ink); }
+  .example b {
+    font-family: var(--mono);
+    font-size: .64rem;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    color: var(--gilt);
+    margin-right: .5rem;
+    font-weight: 500;
+  }
+
+  /* -------------------------------------------------------------- messages */
+
+  .asked {
+    align-self: flex-end;
+    max-width: min(38rem, 100%);
+    background: var(--blue-wash);
+    border: 1px solid var(--rule);
+    border-radius: 12px 12px 3px 12px;
+    padding: .6rem .9rem;
+    font-size: .96rem;
+  }
+
+  .reply { display: flex; flex-direction: column; gap: .6rem; }
+
+  .reading {
+    display: flex;
+    align-items: baseline;
+    gap: .5rem;
+    flex-wrap: wrap;
+    font-size: .82rem;
+    color: var(--ink-soft);
+  }
+  .tag {
+    font-family: var(--mono);
+    font-size: .64rem;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    padding: .16rem .45rem;
+    border: 1px solid currentColor;
+    border-radius: 3px;
+    font-weight: 500;
+  }
+  .tag.lexical { color: var(--blue); }
+  .tag.semantic { color: var(--gilt); }
+  .tag.plain { color: var(--ink-faint); }
+
+  /* ---------------------------------------------------------- passage card */
+
+  .passage {
+    background: var(--card);
+    border: 1px solid var(--rule);
+    border-radius: 6px;
+    overflow: hidden;
+  }
+  .passage > .head {
+    padding: .8rem 1rem .75rem;
+    border-bottom: 1px solid var(--rule);
+    display: flex;
+    flex-direction: column;
+    gap: .3rem;
+  }
+  .cite {
+    font-family: var(--serif);
+    font-size: 1.12rem;
+    font-weight: 600;
+    line-height: 1.25;
+  }
+  .meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .35rem .8rem;
+    font-family: var(--mono);
+    font-size: .68rem;
+    color: var(--ink-faint);
+    align-items: center;
+  }
+  .meta .where { color: var(--ink-soft); font-family: var(--sans); font-size: .8rem; }
+  .cast {
+    font-size: .8rem;
+    color: var(--ink-soft);
+  }
+  .cast b {
+    font-family: var(--mono);
+    font-size: .64rem;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    color: var(--ink-faint);
+    font-weight: 500;
+    margin-right: .4rem;
+  }
+
+  .warn {
+    background: var(--sunk);
+    border-top: 1px solid var(--rule);
+    padding: .5rem 1rem;
+    font-size: .8rem;
+    color: var(--ink-soft);
+  }
+  .warn b { color: var(--gilt); }
+
+  /* The verse itself. Text is never altered — only styled. */
+  .verse {
+    font-family: var(--serif);
+    font-size: 1rem;
+    line-height: 1.62;
+    white-space: pre-wrap;
+    overflow-wrap: break-word;
+    padding: 1rem 1.15rem 1.2rem;
+    max-height: 26rem;
+    overflow-y: auto;
+    tab-size: 4;
+  }
+  .verse.all { max-height: none; }
+  .verse .cue {
+    font-family: var(--sans);
+    font-size: .78rem;
+    font-weight: 600;
+    letter-spacing: .09em;
+    color: var(--blue);
+  }
+  .verse .direction { color: var(--stage); font-style: italic; }
+  .verse .heading {
+    font-family: var(--sans);
+    font-weight: 600;
+    font-size: .8rem;
+    letter-spacing: .1em;
+    color: var(--ink-faint);
+  }
+  .verse mark {
+    background: color-mix(in srgb, var(--gilt) 26%, transparent);
+    color: inherit;
+    border-radius: 2px;
+  }
+
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .4rem;
+    padding: .6rem 1rem .75rem;
+    border-top: 1px solid var(--rule-soft);
+  }
+  .act {
+    background: none;
+    border: 1px solid var(--rule);
+    border-radius: 999px;
+    padding: .3rem .7rem;
+    font-size: .78rem;
+    color: var(--ink-soft);
+    cursor: pointer;
+  }
+  .act:hover { border-color: var(--blue); color: var(--ink); }
+  .act[disabled] { opacity: .4; cursor: default; }
+  .act:hover[disabled] { border-color: var(--rule); color: var(--ink-soft); }
+
+  /* -------------------------------------------------------------- provenance */
+
+  details.how { border: 1px solid var(--rule); border-radius: 6px; background: var(--card); }
+  details.how > summary {
+    cursor: pointer;
+    list-style: none;
+    padding: .55rem .9rem;
+    font-family: var(--mono);
+    font-size: .7rem;
+    color: var(--ink-faint);
+    display: flex;
+    gap: .8rem;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  details.how > summary::-webkit-details-marker { display: none; }
+  details.how > summary::after { content: "▾"; margin-left: auto; }
+  details.how[open] > summary::after { content: "▴"; }
+  .how .body {
+    padding: 0 .9rem .8rem;
+    display: flex;
+    flex-direction: column;
+    gap: .55rem;
+    font-size: .84rem;
+    color: var(--ink-soft);
+  }
+  .arms { display: flex; flex-wrap: wrap; gap: .35rem; }
+  .arm {
+    font-family: var(--mono);
+    font-size: .68rem;
+    border: 1px solid var(--rule);
+    border-radius: 3px;
+    padding: .15rem .45rem;
+  }
+
+  .alts { display: flex; flex-direction: column; gap: 1px; background: var(--rule); border: 1px solid var(--rule); border-radius: 6px; overflow: hidden; }
+  .alt {
+    background: var(--card);
+    border: 0;
+    text-align: left;
+    padding: .6rem .9rem;
+    cursor: pointer;
+    display: flex;
+    gap: .7rem;
+    align-items: baseline;
+  }
+  .alt:hover { background: var(--sunk); }
+  .alt .n { font-family: var(--mono); font-size: .68rem; color: var(--ink-faint); }
+  .alt .t { font-family: var(--serif); font-size: .95rem; }
+  .alt .k { margin-left: auto; font-family: var(--mono); font-size: .64rem; color: var(--ink-faint); text-transform: uppercase; letter-spacing: .08em; }
+  .alts-label {
+    font-family: var(--mono);
+    font-size: .66rem;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    color: var(--ink-faint);
+  }
+
+  .oops {
+    border: 1px solid var(--rule);
+    border-left: 3px solid #B04A3E;
+    border-radius: 4px;
+    background: var(--card);
+    padding: .7rem .9rem;
+    font-size: .9rem;
+    color: var(--ink-soft);
+  }
+
+  .thinking { display: flex; align-items: center; gap: .5rem; color: var(--ink-faint); font-size: .85rem; }
+  .thinking i {
+    width: .45rem; height: .45rem; border-radius: 50%; background: currentColor;
+    animation: pulse 1.1s ease-in-out infinite;
+  }
+  .thinking i:nth-child(2) { animation-delay: .16s; }
+  .thinking i:nth-child(3) { animation-delay: .32s; }
+  @keyframes pulse { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
+
+  /* ------------------------------------------------------------------ ask */
+
+  footer {
+    flex: 0 0 auto;
+    position: sticky;
+    bottom: 0;
+    border-top: 1px solid var(--rule);
+    background: var(--card);
+    padding: .8rem clamp(1rem, 4vw, 2rem) 1rem;
+  }
+  form {
+    max-width: 54rem;
+    margin-inline: auto;
+    display: flex;
+    gap: .55rem;
+    align-items: flex-end;
+  }
+  .field { flex: 1; display: flex; flex-direction: column; gap: .3rem; }
+  label {
+    font-family: var(--mono);
+    font-size: .64rem;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    color: var(--ink-faint);
+  }
+  input[type="text"] {
+    width: 100%;
+    background: var(--paper);
+    border: 1px solid var(--rule);
+    border-radius: 6px;
+    padding: .6rem .8rem;
+    font-size: .98rem;
+  }
+  input[type="text"]:focus { border-color: var(--blue); }
+  button.send {
+    background: var(--blue);
+    color: var(--card);
+    border: 1px solid var(--blue);
+    border-radius: 6px;
+    padding: .62rem 1.1rem;
+    font-weight: 600;
+    font-size: .92rem;
+    cursor: pointer;
+  }
+  button.send[disabled] { opacity: .5; cursor: default; }
+  .note {
+    max-width: 54rem;
+    margin: .5rem auto 0;
+    font-size: .74rem;
+    color: var(--ink-faint);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .thinking i { animation: none; opacity: .6; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Which scene was it?</h1>
+  <span class="sub">Describe it, or quote a line. You get the whole scene, sonnet or poem back &mdash; verbatim, with attribution.</span>
+  <span class="spacer"></span>
+  <label for="config" style="text-transform:none;letter-spacing:0;font-family:var(--mono);font-size:.7rem">search</label>
+  <select id="config" aria-label="Retrieval configuration"><option value="">best available</option></select>
+  <span class="status" id="status"><span class="dot" id="dot"></span><span id="statusText">connecting…</span></span>
+</header>
+
+<main>
+  <div class="thread" id="thread">
+    <section class="opening">
+      <h2>You half-remember a scene. Let us find it.</h2>
+      <p>This searches the complete works two ways at once &mdash; by the exact words you type, and by what you are describing &mdash; then hands back the passage in full. Nothing is summarised or rewritten: every line you see is in the text.</p>
+      <div class="examples" id="examples">
+        <button class="example" data-q="the line about the quality of mercy"><b>lexical</b>the line about the quality of mercy</button>
+        <button class="example" data-q="the scene where two brothers argue about their inheritance"><b>semantic</b>the scene where two brothers argue about their inheritance</button>
+        <button class="example" data-q="Shall I compare thee to a summer&rsquo;s day"><b>sonnet</b>Shall I compare thee to a summer&rsquo;s day</button>
+        <button class="example" data-q="a king divides his kingdom between his daughters and is betrayed"><b>semantic</b>a king divides his kingdom between his daughters</button>
+      </div>
+    </section>
+  </div>
+</main>
+
+<footer>
+  <form id="form" autocomplete="off">
+    <div class="field">
+      <label for="q">Describe the scene, or quote the line</label>
+      <input id="q" type="text" maxlength="500" placeholder="the scene where a prince speaks to a skull&hellip;" required>
+    </div>
+    <button class="send" id="send" type="submit">Find it</button>
+  </form>
+  <p class="note" id="note">Retrieval only &mdash; no model writes the answer, so the text is always exactly what the corpus says.</p>
+</footer>
+
+<script>
+"use strict";
+
+const thread = document.getElementById("thread");
+const form = document.getElementById("form");
+const input = document.getElementById("q");
+const send = document.getElementById("send");
+const configSelect = document.getElementById("config");
+const dot = document.getElementById("dot");
+const statusText = document.getElementById("statusText");
+const note = document.getElementById("note");
+
+let lastQuery = "";
+
+/* ---------------------------------------------------------------- helpers */
+
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function scrollToEnd() {
+  requestAnimationFrame(() => {
+    const main = document.querySelector("main");
+    main.scrollTop = main.scrollHeight;
+  });
+}
+
+/* Styling for the verse. The text is never modified — each source line is
+   wrapped in a span so speaker cues and stage directions can be distinguished
+   visually, exactly as a printed playtext does. */
+const CUE = /^[A-Z][A-Z0-9 .,'’’-]*\.$/;
+const HEADING = /^(ACT|SCENE|PROLOGUE|EPILOGUE|CHORUS)\b.*$/;
+const DIRECTION = /^\s*(\[|Enter |Exit |Exeunt|Re-enter |Alarum|Flourish|Aside|Sennet|They |A |Music|Trumpets?)/;
+
+function renderVerse(container, text, terms) {
+  const frag = document.createDocumentFragment();
+  for (const raw of text.split("\n")) {
+    const trimmed = raw.trim();
+    let cls = "";
+    if (trimmed && HEADING.test(trimmed)) cls = "heading";
+    else if (trimmed && CUE.test(trimmed) && trimmed.length < 42) cls = "cue";
+    else if (DIRECTION.test(raw)) cls = "direction";
+
+    const line = el("span", cls || null);
+    if (terms && terms.length) {
+      appendHighlighted(line, raw, terms);
+    } else {
+      line.textContent = raw;
+    }
+    frag.appendChild(line);
+    frag.appendChild(document.createTextNode("\n"));
+  }
+  container.textContent = "";
+  container.appendChild(frag);
+}
+
+/* Highlight query words where they occur, without touching the characters. */
+function appendHighlighted(target, line, terms) {
+  const lower = line.toLowerCase();
+  const hits = [];
+  for (const term of terms) {
+    let from = 0;
+    for (;;) {
+      const at = lower.indexOf(term, from);
+      if (at === -1) break;
+      const before = at === 0 || !/[a-z0-9]/.test(lower[at - 1]);
+      const after = at + term.length >= lower.length || !/[a-z0-9]/.test(lower[at + term.length]);
+      if (before && after) hits.push([at, at + term.length]);
+      from = at + term.length;
+    }
+  }
+  if (!hits.length) { target.textContent = line; return; }
+
+  hits.sort((a, b) => a[0] - b[0]);
+  const merged = [];
+  for (const span of hits) {
+    const last = merged[merged.length - 1];
+    if (last && span[0] <= last[1]) last[1] = Math.max(last[1], span[1]);
+    else merged.push(span.slice());
+  }
+
+  let cursor = 0;
+  for (const [start, end] of merged) {
+    if (start > cursor) target.appendChild(document.createTextNode(line.slice(cursor, start)));
+    const mark = el("mark", null, line.slice(start, end));
+    target.appendChild(mark);
+    cursor = end;
+  }
+  if (cursor < line.length) target.appendChild(document.createTextNode(line.slice(cursor)));
+}
+
+const STOP = new Set(["the","a","an","of","and","in","to","is","it","that","this","where","scene","line","about","who","what","which","for","with","from","on","by","he","she","they"]);
+
+function queryTerms(query) {
+  return (query.toLowerCase().match(/[a-z']{3,}/g) || [])
+    .filter((w) => !STOP.has(w))
+    .slice(0, 12);
+}
+
+/* ------------------------------------------------------------- rendering */
+
+function passageCard(passage, query, options) {
+  const opts = options || {};
+  const card = el("article", "passage");
+
+  const head = el("div", "head");
+  head.appendChild(el("div", "cite", passage.citation));
+
+  const meta = el("div", "meta");
+  if (passage.location) meta.appendChild(el("span", "where", passage.location));
+  meta.appendChild(el("span", null, `${passage.line_count} lines`));
+  meta.appendChild(el("span", null, passage.kind));
+  if (passage.sibling_count > 1) {
+    const of = passage.kind === "scene" ? "scenes" : "sections";
+    meta.appendChild(el("span", null, `${passage.ordinal + 1} of ${passage.sibling_count} ${of}`));
+  }
+  head.appendChild(meta);
+
+  if (passage.characters && passage.characters.length) {
+    const cast = el("div", "cast");
+    cast.appendChild(el("b", null, "on stage"));
+    cast.appendChild(document.createTextNode(passage.characters.join(" · ")));
+    head.appendChild(cast);
+  }
+  card.appendChild(head);
+
+  if (!passage.complete) {
+    const warn = el("div", "warn");
+    warn.appendChild(el("b", null, "Excerpt. "));
+    warn.appendChild(document.createTextNode(
+      "This work has no scenes or numbered sections, so there is no complete unit smaller than the whole poem. Use the arrows to read on."
+    ));
+    card.appendChild(warn);
+  }
+
+  const verse = el("pre", "verse");
+  verse.style.margin = "0";
+  renderVerse(verse, passage.text, queryTerms(query || ""));
+  card.appendChild(verse);
+
+  const actions = el("div", "actions");
+
+  const expand = el("button", "act", "Show all lines");
+  expand.type = "button";
+  expand.addEventListener("click", () => {
+    const open = verse.classList.toggle("all");
+    expand.textContent = open ? "Collapse" : "Show all lines";
+  });
+  actions.appendChild(expand);
+
+  const copy = el("button", "act", "Copy with citation");
+  copy.type = "button";
+  copy.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(`${passage.text}\n\n— ${passage.citation}`);
+      copy.textContent = "Copied";
+      setTimeout(() => { copy.textContent = "Copy with citation"; }, 1600);
+    } catch {
+      copy.textContent = "Copy blocked by browser";
+    }
+  });
+  actions.appendChild(copy);
+
+  if (opts.context) {
+    const back = el("button", "act", "◀ Previous");
+    back.type = "button";
+    back.disabled = !opts.context.previous;
+    if (opts.context.previous) {
+      back.addEventListener("click", () => showContext(opts.context.previous, query));
+    }
+    const on = el("button", "act", "Next ▶");
+    on.type = "button";
+    on.disabled = !opts.context.next;
+    if (opts.context.next) {
+      on.addEventListener("click", () => showContext(opts.context.next, query));
+    }
+    actions.appendChild(back);
+    actions.appendChild(on);
+  }
+
+  card.appendChild(actions);
+  return card;
+}
+
+function showContext(passage, query) {
+  const wrap = el("div", "reply");
+  wrap.appendChild(el("div", "alts-label", "Reading on"));
+  wrap.appendChild(passageCard(passage, query, {}));
+  thread.appendChild(wrap);
+  scrollToEnd();
+}
+
+function readingLine(reading, configuration, elapsed) {
+  const row = el("div", "reading");
+  const tag = el("span", `tag ${reading.kind}`, reading.kind);
+  row.appendChild(tag);
+  row.appendChild(el("span", null, reading.explanation));
+  return row;
+}
+
+function howBlock(data) {
+  const details = el("details", "how");
+  const summary = el("summary");
+  summary.appendChild(el("span", null, `configuration: ${data.configuration}`));
+  summary.appendChild(el("span", null, `${Math.round(data.elapsed_ms)} ms`));
+  const found = data.answer.found_by || [];
+  if (found.length) {
+    summary.appendChild(el("span", null, found.map((f) => `${f.arm}#${f.rank}`).join("  ")));
+  }
+  details.appendChild(summary);
+
+  const body = el("div", "body");
+  body.appendChild(el("p", null,
+    `Ranked by the ${data.configuration} configuration, which measured best on both lexical and semantic queries in this project's evaluation. The reading above is shown for transparency — it does not choose the retriever, because routing by query type measured worse.`));
+  if (found.length) {
+    const arms = el("div", "arms");
+    for (const f of found) arms.appendChild(el("span", "arm", `${f.arm} ranked it #${f.rank}`));
+    body.appendChild(arms);
+  }
+  body.appendChild(el("p", null,
+    `Chunk ${data.answer.chunk_id} · characters ${data.answer.passage.char_start}–${data.answer.passage.char_end} of the source text · score ${data.answer.score}`));
+  details.appendChild(body);
+  return details;
+}
+
+function alternativesBlock(data) {
+  if (!data.alternatives.length) return null;
+  const wrap = el("div", "reply");
+  wrap.appendChild(el("div", "alts-label", "Other passages it considered"));
+  const list = el("div", "alts");
+  data.alternatives.forEach((alt, index) => {
+    const row = el("button", "alt");
+    row.type = "button";
+    row.appendChild(el("span", "n", `${index + 2}`));
+    row.appendChild(el("span", "t", alt.passage.citation));
+    row.appendChild(el("span", "k", alt.passage.kind));
+    row.addEventListener("click", () => {
+      const shown = el("div", "reply");
+      shown.appendChild(passageCard(alt.passage, data.query, {}));
+      thread.appendChild(shown);
+      scrollToEnd();
+    });
+    list.appendChild(row);
+  });
+  wrap.appendChild(list);
+  return wrap;
+}
+
+/* ------------------------------------------------------------------ flow */
+
+function addAsked(query) {
+  const opening = thread.querySelector(".opening");
+  if (opening) opening.remove();
+  thread.appendChild(el("div", "asked", query));
+  scrollToEnd();
+}
+
+function addThinking() {
+  const node = el("div", "thinking");
+  node.appendChild(document.createTextNode("searching the corpus"));
+  node.appendChild(el("i"));
+  node.appendChild(el("i"));
+  node.appendChild(el("i"));
+  thread.appendChild(node);
+  scrollToEnd();
+  return node;
+}
+
+function addError(message) {
+  const box = el("div", "oops", message);
+  thread.appendChild(box);
+  scrollToEnd();
+}
+
+async function ask(query) {
+  lastQuery = query;
+  addAsked(query);
+  const waiting = addThinking();
+  send.disabled = true;
+
+  try {
+    const response = await fetch("/api/ask", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        query,
+        configuration: configSelect.value || null,
+        alternatives: 4,
+      }),
+    });
+    const payload = await response.json();
+    waiting.remove();
+
+    if (!response.ok) {
+      addError(payload.detail || `The server returned ${response.status}.`);
+      return;
+    }
+
+    const reply = el("div", "reply");
+    reply.appendChild(readingLine(payload.reading, payload.configuration, payload.elapsed_ms));
+    reply.appendChild(passageCard(payload.answer.passage, query, { context: payload.context }));
+    reply.appendChild(howBlock(payload));
+    thread.appendChild(reply);
+
+    const alts = alternativesBlock(payload);
+    if (alts) thread.appendChild(alts);
+    scrollToEnd();
+  } catch (error) {
+    waiting.remove();
+    addError(`Could not reach the server: ${error.message}`);
+  } finally {
+    send.disabled = false;
+    input.focus();
+  }
+}
+
+form.addEventListener("submit", (event) => {
+  event.preventDefault();
+  const query = input.value.trim();
+  if (!query) return;
+  input.value = "";
+  ask(query);
+});
+
+document.getElementById("examples").addEventListener("click", (event) => {
+  const button = event.target.closest(".example");
+  if (button) ask(button.dataset.q);
+});
+
+/* --------------------------------------------------------------- startup */
+
+(async function boot() {
+  try {
+    const response = await fetch("/api/health");
+    const health = await response.json();
+    if (!response.ok) throw new Error(health.detail || "unavailable");
+
+    dot.className = "dot ok";
+    statusText.textContent = `${health.chunks.toLocaleString()} chunks · ${health.works} works · ${health.fingerprint}`;
+
+    for (const name of health.configurations) {
+      const option = document.createElement("option");
+      option.value = name;
+      option.textContent = name === health.default_configuration ? `${name} (best)` : name;
+      configSelect.appendChild(option);
+    }
+
+    const missing = Object.keys(health.unavailable || {});
+    if (missing.length) {
+      note.textContent =
+        `Retrieval only — no model writes the answer. Unavailable here: ${missing.join(", ")} ` +
+        `(run \`scriptrag index --dense\` and configure Bedrock to enable semantic search).`;
+    }
+  } catch (error) {
+    dot.className = "dot bad";
+    statusText.textContent = "server not ready";
+    addError(`The search index is not available: ${error.message}. Run \`scriptrag index\` first.`);
+  }
+  input.focus();
+})();
+</script>
+</body>
+</html>

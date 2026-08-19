@@ -976,6 +976,38 @@ def golden_validate(
     raise typer.Exit(code=1)
 
 
+@app.command()
+def serve(
+    host: Annotated[str, typer.Option("--host", help="Interface to bind.")] = "127.0.0.1",
+    port: Annotated[int, typer.Option("--port", "-p", help="Port to listen on.")] = 8000,
+    reload: Annotated[
+        bool, typer.Option("--reload", help="Restart on code changes, for development.")
+    ] = False,
+) -> None:
+    """Serve the chat front end over the retrieval path.
+
+    Binds to localhost by default. This exposes the whole corpus and, on the
+    dense and reranked paths, spends money per query -- neither is something to
+    put on a public interface without thinking about it first.
+    """
+    _bootstrap()
+    try:
+        from scriptrag.serve.app import run
+    except ImportError as exc:  # pragma: no cover - depends on install extras
+        console.print(
+            "[bold red]Error:[/] the web dependencies are not installed. "
+            "Run [bold]uv sync --all-groups[/] and try again."
+        )
+        raise typer.Exit(code=2) from exc
+
+    console.print(f"[green]scriptrag[/] serving on [bold]http://{host}:{port}[/]")
+    try:
+        run(host, port, reload=reload)
+    except IndexNotBuiltError as exc:
+        console.print(f"[bold red]Error:[/] {exc}")
+        raise typer.Exit(code=2) from exc
+
+
 @app.command("eval")
 def run_eval(
     configurations: Annotated[
