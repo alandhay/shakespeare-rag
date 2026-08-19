@@ -362,6 +362,96 @@
   }
   @media (min-width: 44rem) { .stage .what { grid-column: 3; } }
 
+  /* ---------------- model cards ---------------- */
+
+  .models { display: flex; flex-direction: column; gap: 1rem; }
+
+  .model {
+    border: 1px solid var(--rule);
+    background: var(--surface);
+    display: flex;
+    flex-direction: column;
+  }
+  .model .head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: .5rem .9rem;
+    padding: .9rem 1.1rem;
+    border-bottom: 1px solid var(--rule);
+  }
+  .model .role {
+    font-family: var(--mono);
+    font-size: .68rem;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+    color: var(--mark);
+    font-weight: 600;
+  }
+  .model .id {
+    font-family: var(--mono);
+    font-size: .8rem;
+    color: var(--ink);
+    font-weight: 600;
+  }
+  .model .stage {
+    font-family: var(--mono);
+    font-size: .68rem;
+    color: var(--ink-faint);
+    letter-spacing: .05em;
+    white-space: nowrap;
+    margin-left: auto;
+  }
+  @media (max-width: 34rem) { .model .stage { margin-left: 0; } }
+  .model .body { padding: 1rem 1.1rem 1.15rem; display: flex; flex-direction: column; gap: .7rem; }
+  .model .body p { font-size: .95rem; line-height: 1.6; color: var(--ink-soft); }
+  .model .body p strong { color: var(--ink); }
+
+  .model .spec {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 1px;
+    background: var(--rule);
+    border: 1px solid var(--rule);
+    margin: 0;
+  }
+  @media (min-width: 32rem) { .model .spec { grid-template-columns: repeat(3, 1fr); } }
+  @media (min-width: 52rem) { .model .spec { grid-template-columns: repeat(6, 1fr); } }
+  .model .spec div { background: var(--surface); padding: .6rem .75rem .7rem; }
+  .model .spec dt {
+    font-family: var(--mono);
+    font-size: .64rem;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    color: var(--ink-faint);
+  }
+  .model .spec dd {
+    margin: .25rem 0 0;
+    font-family: var(--mono);
+    font-size: .82rem;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink);
+  }
+
+  .gotcha {
+    border-left: 2px solid var(--mark);
+    padding-left: .85rem;
+    font-size: .93rem;
+    line-height: 1.6;
+    color: var(--ink-soft);
+    max-width: 62ch;
+  }
+  .gotcha b {
+    display: block;
+    font-family: var(--mono);
+    font-size: .66rem;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+    color: var(--mark);
+    margin-bottom: .2rem;
+    font-weight: 600;
+  }
+
   /* ---------------- decision blocks ---------------- */
 
   .decisions { display: flex; flex-direction: column; gap: 0; border-top: 1px solid var(--rule); }
@@ -474,6 +564,158 @@
     .fill { transition: none; }
     .reveal { opacity: 1 !important; transform: none !important; }
   }
+
+  /* ---------------- primer ---------------- */
+
+  .steps { display: flex; flex-direction: column; }
+  .step {
+    display: grid;
+    grid-template-columns: 2.4rem minmax(0, 1fr);
+    gap: .1rem .8rem;
+    padding-block: 1.35rem;
+    border-top: 1px solid var(--rule);
+  }
+  .steps .step:last-child { border-bottom: 1px solid var(--rule); }
+  .step .sn {
+    font-family: var(--mono);
+    font-size: .72rem;
+    color: var(--mark);
+    letter-spacing: .08em;
+    padding-top: .3rem;
+  }
+  .step h3 { grid-column: 2; margin: 0; font-size: 1.08rem; }
+  .step p, .step .analogy, .step .demo, .step .compare { grid-column: 2; }
+  .step p { font-size: .97rem; line-height: 1.6; margin-top: .35rem; }
+  .step .analogy {
+    margin-top: .55rem;
+    font-style: italic;
+    color: var(--ink-soft);
+    font-size: .97rem;
+    line-height: 1.55;
+    border-left: 2px solid var(--rule);
+    padding-left: .85rem;
+    max-width: 60ch;
+  }
+  .step .analogy b {
+    font-style: normal;
+    font-family: var(--mono);
+    font-size: .68rem;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+    color: var(--ink-faint);
+    display: block;
+    margin-bottom: .2rem;
+    font-weight: 500;
+  }
+
+  .demo {
+    margin-top: .8rem;
+    font-family: var(--mono);
+    font-size: .76rem;
+    line-height: 1.7;
+    background: var(--surface);
+    border: 1px solid var(--rule);
+    padding: .8rem .9rem;
+    color: var(--ink-soft);
+    overflow-x: auto;
+  }
+  .demo .k { color: var(--mark); }
+  .demo .dim { color: var(--ink-faint); }
+
+  .compare {
+    margin-top: .9rem;
+    display: grid;
+    gap: 1px;
+    background: var(--rule);
+    border: 1px solid var(--rule);
+    grid-template-columns: 1fr;
+  }
+  @media (min-width: 40rem) { .compare { grid-template-columns: 1fr 1fr; } }
+  .compare > div {
+    background: var(--surface);
+    padding: .9rem 1rem 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: .4rem;
+  }
+  .compare h4 { font-size: .7rem; }
+  .compare .h { font-weight: 600; font-size: .98rem; line-height: 1.3; }
+  .compare .d { font-size: .9rem; color: var(--ink-soft); line-height: 1.55; }
+
+  /* ---------------- metric explainer ---------------- */
+
+  .metrics { display: flex; flex-direction: column; border-top: 1px solid var(--rule); }
+  .metric {
+    display: grid;
+    gap: .2rem .95rem;
+    grid-template-columns: 1fr;
+    padding-block: .9rem;
+    border-bottom: 1px solid var(--rule-soft);
+  }
+  @media (min-width: 40rem) { .metric { grid-template-columns: 8.5rem minmax(0, 1fr); } }
+  .metric .name {
+    font-family: var(--mono);
+    font-size: .82rem;
+    color: var(--ink);
+    font-weight: 600;
+  }
+  .metric .def { font-size: .95rem; color: var(--ink-soft); line-height: 1.55; }
+  .metric .def b { color: var(--ink); font-weight: 600; }
+
+  .worked {
+    border: 1px solid var(--rule);
+    background: var(--surface);
+    padding: 1rem 1.1rem 1.15rem;
+    display: flex;
+    flex-direction: column;
+    gap: .6rem;
+  }
+  .worked .hits { display: flex; gap: .3rem; flex-wrap: wrap; }
+  .worked .slot {
+    width: 2.1rem;
+    height: 2.1rem;
+    display: grid;
+    place-items: center;
+    font-family: var(--mono);
+    font-size: .74rem;
+    border: 1px solid var(--rule);
+    color: var(--ink-faint);
+    background: var(--paper);
+  }
+  .worked .slot.hit {
+    background: var(--mark);
+    border-color: var(--mark);
+    color: var(--surface);
+    font-weight: 600;
+  }
+  .worked .cap { font-size: .92rem; color: var(--ink-soft); line-height: 1.55; }
+  .worked .sum {
+    font-family: var(--mono);
+    font-size: .78rem;
+    line-height: 1.75;
+    color: var(--ink-soft);
+  }
+  .worked .sum b { color: var(--ink); font-weight: 600; }
+
+  /* ---------------- glossary ---------------- */
+
+  .glossary { display: flex; flex-direction: column; border-top: 1px solid var(--rule); margin: 0; }
+  .gterm {
+    display: grid;
+    gap: .15rem .95rem;
+    grid-template-columns: 1fr;
+    padding-block: .8rem;
+    border-bottom: 1px solid var(--rule-soft);
+  }
+  @media (min-width: 40rem) { .gterm { grid-template-columns: 11rem minmax(0, 1fr); } }
+  .gterm dt {
+    font-family: var(--mono);
+    font-size: .8rem;
+    font-weight: 600;
+    color: var(--ink);
+  }
+  .gterm dd { margin: 0; font-size: .93rem; color: var(--ink-soft); line-height: 1.55; }
+  .gterm dd em { color: var(--ink); font-style: italic; }
 
   /* ---------------- the correction ---------------- */
 
@@ -664,8 +906,70 @@
   </div>
 </section>
 
-<!-- ============================ WHAT WAS BUILT ============================ -->
+<!-- ============================ PRIMER ============================ -->
 <section class="band band-quiet">
+  <div class="wrap row">
+    <aside class="rail"><b>Primer</b>Five ideas, in the order a query meets them. Skip if you already have them.</aside>
+    <div class="flow">
+      <h2>How a search like this actually works</h2>
+      <p class="lede">No model writes the answer. The system returns <em>passages that are already in the corpus</em>, ranked by how well they match. Everything below is about how that ranking is produced.</p>
+
+      <div class="steps">
+        <article class="step">
+          <span class="sn">01</span>
+          <h3>Cut the text into passages</h3>
+          <p>You cannot search a whole play as one unit &mdash; the answer to <em>"where do the brothers argue?"</em> would be "somewhere in <em>As You Like It</em>", which is useless. So the corpus is cut into <strong>chunks</strong>: passages small enough to be an answer, large enough to make sense alone.</p>
+          <p>Where you cut matters enormously, and it is the one decision no amount of clever retrieval can undo. Cut too small and a speech is severed from the exchange that gives it meaning. Cut too large and every result is a wall of text. Here the cut follows the play's own structure: one chunk per scene, split further at speaker changes when a scene runs long, never in the middle of a speech.</p>
+          <p class="analogy"><b>In plain terms</b>Chunking is deciding what counts as "one result". Every later stage can only ever hand back a chunk, so a chunk that is the wrong shape is an answer you can never get right.</p>
+        </article>
+
+        <article class="step">
+          <span class="sn">02</span>
+          <h3>Build an index that counts words</h3>
+          <p>The oldest and still one of the best search methods: record which words appear in which chunk, then score a chunk by how many of the query's words it contains &mdash; weighted so that <strong>rare words count for much more than common ones</strong>. The algorithm is called <strong>BM25</strong>, and the weighting idea is <strong>inverse document frequency</strong>: a word appearing in every chunk tells you nothing about which chunk you want.</p>
+          <div class="demo"><span class="dim">query</span> the line about the quality of <span class="k">mercy</span><br><span class="dim">&nbsp;&nbsp;the</span>&nbsp;&nbsp;&nbsp;appears in ~2,000 of 2,067 chunks &nbsp;<span class="dim">&rarr; worth almost nothing</span><br><span class="dim">&nbsp;&nbsp;line</span>&nbsp;&nbsp;appears in ~600 chunks &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="dim">&rarr; worth a little</span><br><span class="k">&nbsp;&nbsp;mercy</span>&nbsp;appears in ~90 chunks &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="dim">&rarr; this is the signal</span></div>
+          <p class="analogy"><b>In plain terms</b>The index at the back of a book. Fast, exact, and completely literal &mdash; it can only find words you actually typed.</p>
+        </article>
+
+        <article class="step">
+          <span class="sn">03</span>
+          <h3>Build a second index that captures meaning</h3>
+          <p>A neural model &mdash; <strong>Cohere Embed v4</strong> here &mdash; reads a chunk and returns a long list of numbers &mdash; an <strong>embedding</strong>, here 1,536 of them &mdash; positioned so that passages <em>about similar things</em> end up close together, even when they share no words at all. Do the same to the query, then find the chunks whose numbers sit nearest to it. That is <strong>dense retrieval</strong>, and the store that holds the numbers and answers "what is nearest?" is a <strong>vector database</strong>.</p>
+          <div class="demo"><span class="dim">chunk</span> ORLANDO. My father charged you in his will&hellip;<br><span class="dim">embedding</span> [ 0.021, &minus;0.114, 0.298, 0.007, &hellip; ] <span class="dim">&nbsp;1,536 numbers</span><br><br><span class="dim">query</span> the scene where two brothers argue about the inheritance<br><span class="dim">embedding</span> [ 0.019, &minus;0.108, 0.281, 0.012, &hellip; ] <span class="k">&nbsp;&larr; close by</span></div>
+          <p class="analogy"><b>In plain terms</b>A map where position means meaning. You do not look up a word; you look up a neighbourhood. It finds the brothers-and-inheritance scene without the word "inheritance" appearing anywhere in it &mdash; and, for the same reason, it is fuzzy about exact wording.</p>
+        </article>
+
+        <article class="step">
+          <span class="sn">04</span>
+          <h3>Combine the two rankings</h3>
+          <p>Each index produces its own ordered list. Merging them by score does not work: a BM25 score of 14.2 and a cosine similarity of 0.83 are not measured in the same units, and any formula that makes them comparable is an arbitrary dial. So the merge ignores scores and reads only <em>positions</em>. Each list contributes <code>1/(60 + rank)</code> to each chunk, and the totals are re-sorted. This is <strong>reciprocal rank fusion</strong>, and a system running both indexes together is a <strong>hybrid</strong> retriever.</p>
+          <p class="analogy"><b>In plain terms</b>Two judges vote on placings rather than points, so a chunk both judges liked beats a chunk one judge loved. The 60 flattens the top of each list, which is what makes agreement matter more than enthusiasm.</p>
+        </article>
+
+        <article class="step">
+          <span class="sn">05</span>
+          <h3>Have a slower, better model re-order the shortlist</h3>
+          <p>Both indexes above compare a query to a chunk <em>separately</em> &mdash; each was turned into numbers without ever seeing the other. A <strong>reranker</strong> &mdash; <strong>Cohere Rerank v3.5</strong> here &mdash; does something more expensive: it reads the query and one chunk <em>together</em> and scores that pair directly. That is why it is far more accurate, and why it cannot be used for search on its own &mdash; scoring all 2,067 chunks for every query would be hopeless.</p>
+          <p>So it runs second. The fast indexes fetch a shortlist of the 50 most promising chunks; the reranker reads all 50 and re-orders them. The shortlist is a hard ceiling: <strong>a reranker can never promote a chunk that was not handed to it</strong>, which is why the shortlist stage is judged on coverage rather than precision.</p>
+          <p class="analogy"><b>In plain terms</b>Sifting, then reading. The sift is crude but instant; the read is careful but slow. Doing the careful read on 50 candidates instead of 2,067 is the whole trick &mdash; and it costs roughly half a second per query.</p>
+        </article>
+      </div>
+
+      <h3>The four configurations this project compares</h3>
+      <p>Everything measured later is one of these, and they are cumulative &mdash; each adds a stage to the one before it.</p>
+
+      <div class="compare">
+        <div><h4>Configuration</h4><span class="h">bm25</span><span class="d">Word counting alone. Instant, literal, and blind to anything you did not type.</span></div>
+        <div><h4>Configuration</h4><span class="h">dense</span><span class="d">Cohere Embed v4 alone. Understands paraphrase; imprecise about exact wording.</span></div>
+        <div><h4>Configuration</h4><span class="h">hybrid</span><span class="d">Both, fused by rank. Best coverage &mdash; most likely to have the answer <em>somewhere</em> in its list.</span></div>
+        <div><h4>Configuration</h4><span class="h">reranked</span><span class="d">Hybrid, then re-read by Cohere Rerank v3.5. Slowest and most accurate.</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================ WHAT WAS BUILT ============================ -->
+<section class="band">
   <div class="wrap row">
     <aside class="rail"><b>Pipeline</b>Five modules, each with one job and an honest failure mode.</aside>
     <div class="flow">
@@ -675,12 +979,78 @@
       <div class="pipe">
         <div class="stage"><span class="n">01</span><span class="name">Ingest</span><span class="what">split the container into 44 works, classify play vs&nbsp;poem, report coverage</span></div>
         <div class="stage"><span class="n">02</span><span class="name">Chunk</span><span class="what">parse acts, scenes, speaker turns; never split mid-speech</span></div>
-        <div class="stage"><span class="n">03</span><span class="name">Index</span><span class="what">BM25 term sets + Cohere Embed v4 vectors in LanceDB</span></div>
+        <div class="stage"><span class="n">03</span><span class="name">Index</span><span class="what">BM25 term sets + <strong>Cohere Embed v4</strong> vectors in LanceDB</span></div>
         <div class="stage"><span class="n">04</span><span class="name">Retrieve</span><span class="what">bm25 &middot; dense &middot; hybrid&nbsp;(RRF) &middot; reranked, all one protocol</span></div>
         <div class="stage"><span class="n">05</span><span class="name">Eval</span><span class="what">recall, MRR, nDCG, latency &mdash; split by query type</span></div>
       </div>
 
       <p>Every chunk carries <code>play</code>, <code>act</code>, <code>scene</code>, <code>characters_present</code>, <code>speaker</code>, and a <code>char_start</code>/<code>char_end</code> span back into its source document. That last pair is load-bearing: the chunk text is always an exact substring of the work it came from, which is what makes a passage quotable, a golden label verifiable, and a parser bug visible.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================ COHERE ============================ -->
+<section class="band band-quiet">
+  <div class="wrap row">
+    <aside class="rail"><b>The models</b>Two of the five stages are Cohere. Everything else is local code.</aside>
+    <div class="flow">
+      <h2>Where Cohere does the work</h2>
+      <p>The pipeline above has exactly two points where a neural model is asked a question, and both are Cohere models called through <strong>Amazon Bedrock</strong> rather than Cohere's own API. Bedrock was a requirement of the brief, and it earns its place: authentication is IAM rather than a second API key to store and rotate, both models sit in the same region as everything else, and &mdash; because they are reached through one client &mdash; they share a single retry path.</p>
+
+      <div class="models">
+        <article class="model">
+          <div class="head">
+            <span class="role">Understanding</span>
+            <span class="id">cohere.embed-v4:0</span>
+            <span class="stage">stage 03 &middot; index &amp; query</span>
+          </div>
+          <div class="body">
+            <p><strong>Cohere Embed v4</strong> is what makes semantic search possible here. It reads a passage and returns 1,536 numbers placing it in a space where meaning is position &mdash; so the brothers-and-inheritance scene can be found without the word "inheritance" appearing in it. It runs twice in the system's life: once over the whole corpus when the index is built, and once per query, every query, on the <code>dense</code> and <code>hybrid</code> paths.</p>
+
+            <dl class="spec">
+              <div><dt>Dimensions</dt><dd>1,536</dd></div>
+              <div><dt>Chunks embedded</dt><dd>2,067</dd></div>
+              <div><dt>Batch size</dt><dd>96</dd></div>
+              <div><dt>Bedrock calls</dt><dd>22</dd></div>
+              <div><dt>Index cost</dt><dd>~$0.15</dd></div>
+              <div><dt>Per query</dt><dd>~280 ms</dd></div>
+            </dl>
+
+            <p class="gotcha"><b>The detail that decides whether dense retrieval works at all</b>Cohere embeddings are <strong>asymmetric</strong>: a passage must be embedded with <code>input_type: search_document</code> and a query with <code>search_query</code>. Use one for both and everything still runs &mdash; vectors come back, cosine distances compute, results rank. They are just quietly worse, and <em>nothing anywhere reports it</em>. This is the single most common way to make a dense retriever mediocre, so the two paths are separate methods and the input types come from config rather than from a literal at a call site.</p>
+
+            <p class="gotcha"><b>Why v4 and not embed-english-v3</b>v3 rejects any text over 2,048 characters, which a scene-sized chunk regularly exceeds &mdash; a limit discovered by a paid run failing partway through. v4 removed the ceiling, and a local per-text limit was added on top so <code>--dry-run</code> now catches the same class of problem before any money moves.</p>
+          </div>
+        </article>
+
+        <article class="model">
+          <div class="head">
+            <span class="role">Judgement</span>
+            <span class="id">cohere.rerank-v3-5:0</span>
+            <span class="stage">stage 04 &middot; query only</span>
+          </div>
+          <div class="body">
+            <p><strong>Cohere Rerank v3.5</strong> is the cross-encoder from step 5 of the primer, and it is responsible for essentially all of this system's accuracy above the baseline. It reads the query and one candidate passage <em>together</em> and returns a relevance probability, which is why it is both far more accurate than the indexes and far too slow to search with. It never touches the corpus at build time; it runs only at query time, over the shortlist the hybrid arm hands it.</p>
+
+            <dl class="spec">
+              <div><dt>Candidates in</dt><dd>50</dd></div>
+              <div><dt>Returned</dt><dd>20</dd></div>
+              <div><dt>Wraps</dt><dd>hybrid</dd></div>
+              <div><dt>Added latency</dt><dd>~460 ms</dd></div>
+              <div><dt>Lexical MRR</dt><dd>1.000</dd></div>
+              <div><dt>Eval cost</dt><dd>pennies</dd></div>
+            </dl>
+
+            <p>What it bought is the clearest result on this page: <strong>24 of 24 lexical queries returned at rank 1</strong>, and eleven more rank-1 answers overall than any configuration without it. It also removed the need for the query-type routing this project had previously recommended.</p>
+
+            <p class="gotcha"><b>Two things that bit</b>The Bedrock endpoint requires <code>api_version: 2</code> in the request body; without it the call fails in a way that does not obviously point at the version field. And Cohere returns a relevance probability in <code>[0,&nbsp;1]</code> which <em>replaces</em> the retriever's score rather than combining with it &mdash; a BM25 score of 18 and a rerank score of 0.9 mean different things and must never be mixed or averaged.</p>
+          </div>
+        </article>
+      </div>
+
+      <h3>One client, one retry path</h3>
+      <p>Both models are reached through the same <code>bedrock-runtime</code> client and the same retry wrapper, because Bedrock throttles on burst and throttling is expected rather than exceptional. Backoff is exponential with <strong>full jitter</strong> &mdash; without the jitter, concurrent batches retry in lockstep and re-throttle each other. Embedding the corpus took <strong>31 throttle retries across 22 calls</strong>, all recovered, and the run cost about fifteen cents.</p>
+
+      <p>Every Bedrock call in the test suite is mocked, so the 610 tests run with no credentials, no network, and no spend &mdash; which is what lets CI run the whole suite on every change.</p>
     </div>
   </div>
 </section>
@@ -740,6 +1110,42 @@
     <div class="flow">
       <h2>What the measurements say</h2>
       <p>Fifty queries, written by a separate system that had never seen this code or its results, then verified phrase-by-phrase against the corpus. Latency is measured over three repeats; percentiles are nearest-rank, so every figure is an observed value rather than an interpolated one.</p>
+
+      <h3>How to read these numbers</h3>
+      <p>Every measure below asks the same question in a different way: <em>where in the returned list did the right passage appear?</em> All of them run from 0 to 1, and higher is better.</p>
+
+      <div class="worked">
+        <div class="hits">
+          <span class="slot">1</span><span class="slot">2</span><span class="slot hit">3</span><span class="slot">4</span><span class="slot">5</span><span class="slot">6</span><span class="slot">7</span><span class="slot">8</span><span class="slot">9</span><span class="slot">10</span>
+        </div>
+        <p class="cap">One query, one correct passage, returned third out of ten. Everything else is arithmetic on that position.</p>
+        <p class="sum"><b>recall@1</b> &nbsp;= 0 &nbsp;&nbsp;<span class="dim">not in the top 1</span><br><b>recall@10</b> = 1 &nbsp;&nbsp;<span class="dim">it is in the top 10</span><br><b>reciprocal rank</b> = 1/3 = <b>0.333</b></p>
+      </div>
+
+      <div class="metrics">
+        <div class="metric">
+          <span class="name">recall@1</span>
+          <span class="def">How often the very first result is right. <b>The number that matters if the user only looks at one answer.</b></span>
+        </div>
+        <div class="metric">
+          <span class="name">recall@10</span>
+          <span class="def">How often the right passage is anywhere in the top ten. A measure of <b>coverage</b> &mdash; did the system find it at all?</span>
+        </div>
+        <div class="metric">
+          <span class="name">MRR</span>
+          <span class="def">Mean reciprocal rank: 1 divided by the position of the right answer, averaged over every query. Rank 1 scores 1.0, rank 2 scores 0.5, rank 10 scores 0.1. <b>A single number for "how near the top, usually".</b></span>
+        </div>
+        <div class="metric">
+          <span class="name">nDCG@10</span>
+          <span class="def">Like MRR but with a gentler penalty for slipping down the list, and it handles queries with more than one correct answer. <b>The standard measure when several passages can be right.</b></span>
+        </div>
+        <div class="metric">
+          <span class="name">p50 / p95</span>
+          <span class="def">Response time. Half of queries finish faster than p50; 95&nbsp;% finish faster than p95. <b>p95 is what a slow day feels like</b> &mdash; averages hide it.</span>
+        </div>
+      </div>
+
+      <p>The queries are also split into the two classes from the top of this page, because a single overall score would hide the entire finding: the configurations do not merely differ in quality, <strong>they differ in what they are good at</strong>.</p>
 
       <div class="scroll">
         <table>
@@ -1001,6 +1407,40 @@
       </ul>
 
       <p class="closer">A mediocre retriever you can measure beats a good one you <b>cannot</b>.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================ GLOSSARY ============================ -->
+<section class="band">
+  <div class="wrap row">
+    <aside class="rail"><b>Vocabulary</b>Everything the page names, defined once.</aside>
+    <div class="flow">
+      <h2>Terms used on this page</h2>
+
+      <dl class="glossary">
+        <div class="gterm"><dt>corpus</dt><dd>The fixed body of text being searched. Here: 44 works of Shakespeare, about 5.6&nbsp;MB of plain text from Project Gutenberg.</dd></div>
+        <div class="gterm"><dt>chunk</dt><dd>One passage &mdash; the unit a search can return. This corpus becomes 2,067 of them.</dd></div>
+        <div class="gterm"><dt>index</dt><dd>A data structure built once, in advance, that makes searching fast. This system builds two: one of words, one of embeddings.</dd></div>
+        <div class="gterm"><dt>embedding</dt><dd>A list of numbers representing a piece of text, arranged so that similar meanings sit near each other. Produced by a neural model; 1,536 numbers per chunk here.</dd></div>
+        <div class="gterm"><dt>BM25</dt><dd>The standard word-counting ranking algorithm. Scores a chunk by how many query words it contains, weighting rare words far above common ones.</dd></div>
+        <div class="gterm"><dt>IDF</dt><dd>Inverse document frequency &mdash; the part of BM25 that does that weighting. A quirk of the classic formula: a word in exactly half the corpus scores <em>exactly zero</em>, which caused a real bug here.</dd></div>
+        <div class="gterm"><dt>dense retrieval</dt><dd>Searching by embedding rather than by word: turn the query into numbers and find the nearest chunks.</dd></div>
+        <div class="gterm"><dt>vector database</dt><dd>The store that holds embeddings and answers "which are nearest to this one?" &mdash; LanceDB here, kept behind a swappable interface so it can be replaced.</dd></div>
+        <div class="gterm"><dt>hybrid retrieval</dt><dd>Running the word index and the embedding index together and merging their results.</dd></div>
+        <div class="gterm"><dt>RRF</dt><dd>Reciprocal rank fusion &mdash; the merge rule. Each list contributes <code>1/(60&nbsp;+&nbsp;rank)</code>; scores are ignored entirely, so incompatible scales never have to be reconciled.</dd></div>
+        <div class="gterm"><dt>reranker</dt><dd>A slower model that reads the query and one candidate <em>together</em> and scores the pair. Accurate enough to re-order a shortlist, far too slow to search with.</dd></div>
+        <div class="gterm"><dt>bi-encoder<br>cross-encoder</dt><dd>The distinction behind that. A bi-encoder embeds query and passage separately, so passages can be indexed ahead of time. A cross-encoder reads them together &mdash; better, but nothing can be precomputed.</dd></div>
+        <div class="gterm"><dt>golden set</dt><dd>The list of test queries with their known-correct answers. The thing that makes every claim on this page checkable, and the primary deliverable of the project.</dd></div>
+        <div class="gterm"><dt>locator</dt><dd>A verbatim phrase used to identify a passage without knowing its internal id &mdash; how an outside author could write test queries against a corpus whose ids they had never seen.</dd></div>
+        <div class="gterm"><dt>corpus fingerprint</dt><dd>A hash of the chunks and the settings that produced them. Stamped on every result, so a table of numbers names the exact corpus it came from.</dd></div>
+        <div class="gterm"><dt>Cohere Embed v4</dt><dd>The embedding model used here, <code>cohere.embed-v4:0</code>. Turns a passage or a query into 1,536 numbers. Its embeddings are <em>asymmetric</em> &mdash; passages and queries must be embedded with different input types.</dd></div>
+        <div class="gterm"><dt>Cohere Rerank v3.5</dt><dd>The reranking model, <code>cohere.rerank-v3-5:0</code>. Reads a query and one candidate together and returns a relevance probability. Responsible for nearly all of this system's accuracy above the baseline.</dd></div>
+        <div class="gterm"><dt>asymmetric<br>embeddings</dt><dd>Embedding a document and a query with different settings, because they play different roles. Getting it wrong degrades results silently &mdash; there is no error and no warning.</dd></div>
+        <div class="gterm"><dt>Bedrock</dt><dd>Amazon's hosted-model service, and how both Cohere models are reached here rather than through Cohere's own API &mdash; IAM instead of a separate key, one region, one shared retry path.</dd></div>
+        <div class="gterm"><dt>mypy --strict</dt><dd>A type checker for Python, run in its least forgiving mode. It proves the code is internally consistent; it says nothing about whether the answers are right.</dd></div>
+        <div class="gterm"><dt>CI</dt><dd>Continuous integration &mdash; the checks that run automatically on every change. Here: linting, type checking, the full test suite on two Python versions, and a real index-and-search run.</dd></div>
+      </dl>
     </div>
   </div>
 </section>

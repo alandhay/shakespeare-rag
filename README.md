@@ -113,6 +113,47 @@ A [`justfile`](justfile) wraps the common ones. Install the runner with
 Useful `ingest` flags: `--limit N`, `--refresh` (ignore cache hits),
 `--no-cache`, `--json`.
 
+## The two Cohere models
+
+Exactly two stages call a neural model, and both are Cohere on **Amazon
+Bedrock** rather than Cohere's own API. Bedrock was a requirement of the brief
+and earns its place: IAM instead of a second API key to store and rotate, one
+region for everything, and a single retry path shared by both models.
+
+| | `cohere.embed-v4:0` | `cohere.rerank-v3-5:0` |
+|---|---|---|
+| Job | text → 1,536 numbers | score one (query, passage) pair |
+| Runs at | index time **and** every dense/hybrid query | query time only |
+| Volume | 2,067 chunks in 22 batched calls of 96 | 50 candidates per query, 20 returned |
+| Cost | ~$0.15 for the whole corpus | pennies across every eval run |
+| Latency | ~280 ms per query | ~460 ms on top of hybrid |
+| Config | [`IndexConfig`](src/scriptrag/config.py) | [`RetrievalConfig`](src/scriptrag/config.py) |
+| Code | [`index/embed.py`](src/scriptrag/index/embed.py) | [`retrieve/rerank.py`](src/scriptrag/retrieve/rerank.py) |
+
+**Embed v4 is asymmetric, and getting that wrong is silent.** A passage goes in
+with `input_type: search_document`, a query with `search_query`. Use one for
+both and everything still works — vectors return, distances compute, results
+rank. They are just quietly worse, and nothing reports it. The two paths are
+separate methods and the input types come from config, never from a literal at
+a call site.
+
+**v4 rather than `embed-english-v3`** because v3 rejects any text over 2,048
+characters, which a scene-sized chunk regularly exceeds. Found by a paid run
+failing partway through; a local per-text ceiling now catches it in `--dry-run`.
+
+**Rerank needs `api_version: 2`** in the Bedrock request body, and its score is
+a relevance probability in `[0, 1]` that *replaces* the retriever's score rather
+than combining with it. A BM25 score of 18 and a rerank score of 0.9 mean
+different things and must never be mixed.
+
+**Throttling is expected, not exceptional.** Both models go through one
+`bedrock-runtime` client with exponential backoff and full jitter — without the
+jitter, concurrent batches retry in lockstep and re-throttle each other.
+Embedding the corpus took 31 throttle retries across 22 calls, all recovered.
+
+Every Bedrock call is mocked in the test suite, so all 610 tests run with no
+credentials, no network, and no spend.
+
 ## How it fits together
 
 ```mermaid
