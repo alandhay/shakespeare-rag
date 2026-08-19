@@ -1,0 +1,1043 @@
+<title>Retrieving Shakespeare</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@6..96,400;6..96,600;6..96,700&family=Newsreader:opsz,wght@6..72,300;6..72,400;6..72,500;6..72,600&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+
+<style>
+  /* ------------------------------------------------------------------
+     Palette: a two-colour press. Blue-black ink on cool paper, with a
+     single madder red reserved for correction marks &mdash; the marginal
+     annotations, the struck-out conclusion, the defect log. Data gets
+     its own restrained pair so the red never means "a number".
+     ------------------------------------------------------------------ */
+  :root {
+    --paper:      #EDEFF4;
+    --surface:    #FAFBFD;
+    --band:       #E4E7EF;
+    --surface-2:  #E3E6EE;
+    --ink:        #141926;
+    --ink-soft:   #464E63;
+    --ink-faint:  #858CA0;
+    --rule:       #D0D4DE;
+    --rule-soft:  #DFE2EA;
+    --mark:       #A31D36;
+    --mark-wash:  #F6E4E7;
+    --lex:        #26314E;
+    --sem:        #37696D;
+    --good:       #2C6A46;
+    --shadow:     0 1px 2px rgba(20, 25, 38, .05), 0 8px 24px -16px rgba(20, 25, 38, .28);
+
+    --step--1: clamp(.78rem, .76rem + .1vw, .84rem);
+    --step-0:  clamp(1.02rem, .99rem + .14vw, 1.12rem);
+    --step-1:  clamp(1.2rem, 1.14rem + .3vw, 1.4rem);
+    --step-2:  clamp(1.5rem, 1.38rem + .55vw, 1.9rem);
+    --step-3:  clamp(2rem, 1.7rem + 1.4vw, 3rem);
+    --step-4:  clamp(2.6rem, 1.9rem + 3.2vw, 5rem);
+
+    --serif: "Newsreader", "Iowan Old Style", Georgia, serif;
+    --display: "Bodoni Moda", "Didot", "Playfair Display", Georgia, serif;
+    --mono: "IBM Plex Mono", "SFMono-Regular", Consolas, monospace;
+
+    --rail: 11rem;
+    --col: 41rem;
+    --gutter: 2.75rem;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --paper:      #0F131C;
+      --surface:    #191F2B;
+      --band:       #131822;
+      --surface-2:  #1E2431;
+      --ink:        #E7E9F0;
+      --ink-soft:   #A9B0C2;
+      --ink-faint:  #6F7689;
+      --rule:       #2A3140;
+      --rule-soft:  #212836;
+      --mark:       #F1798E;
+      --mark-wash:  #2C1A20;
+      --lex:        #A3B4E2;
+      --sem:        #74B7BA;
+      --good:       #74C295;
+      --shadow:     0 1px 2px rgba(0, 0, 0, .4), 0 10px 30px -18px rgba(0, 0, 0, .8);
+    }
+  }
+
+  :root[data-theme="dark"] {
+    --paper:      #0F131C;
+    --surface:    #191F2B;
+    --band:       #131822;
+    --surface-2:  #1E2431;
+    --ink:        #E7E9F0;
+    --ink-soft:   #A9B0C2;
+    --ink-faint:  #6F7689;
+    --rule:       #2A3140;
+    --rule-soft:  #212836;
+    --mark:       #F1798E;
+    --mark-wash:  #2C1A20;
+    --lex:        #A3B4E2;
+    --sem:        #74B7BA;
+    --good:       #74C295;
+    --shadow:     0 1px 2px rgba(0, 0, 0, .4), 0 10px 30px -18px rgba(0, 0, 0, .8);
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--serif);
+    font-size: var(--step-0);
+    font-weight: 400;
+    line-height: 1.65;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  ::selection { background: var(--mark); color: var(--paper); }
+
+  a { color: inherit; text-decoration-color: var(--mark); text-underline-offset: .18em; }
+  a:focus-visible, summary:focus-visible {
+    outline: 2px solid var(--mark);
+    outline-offset: 3px;
+    border-radius: 2px;
+  }
+
+  /* ---------------- layout skeleton ---------------- */
+
+  .wrap {
+    max-width: calc(var(--rail) + var(--gutter) + var(--col));
+    margin-inline: auto;
+    padding-inline: clamp(1.15rem, 4vw, 2.5rem);
+  }
+
+  .band { border-top: 1px solid var(--rule); }
+  .band-quiet { background: var(--band); }
+
+  .row {
+    display: grid;
+    grid-template-columns: minmax(0, var(--col));
+    justify-content: center;
+    gap: .9rem var(--gutter);
+    padding-block: clamp(2.75rem, 6vw, 4.75rem);
+  }
+
+  @media (min-width: 62rem) {
+    .row {
+      grid-template-columns: var(--rail) minmax(0, var(--col));
+      justify-content: start;
+    }
+    .row > * { grid-column: 2; }
+    .row > .rail { grid-column: 1; }
+  }
+
+  /* the proof-reader's margin: mono annotations set against the ink column */
+  .rail {
+    font-family: var(--mono);
+    font-size: var(--step--1);
+    line-height: 1.5;
+    color: var(--ink-faint);
+    align-self: start;
+  }
+  .rail b {
+    display: block;
+    font-weight: 600;
+    color: var(--mark);
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    font-size: .72rem;
+    margin-bottom: .35rem;
+  }
+  @media (min-width: 62rem) {
+    .rail { position: sticky; top: 2rem; text-align: right; padding-top: .55rem; }
+  }
+
+  .flow { display: flex; flex-direction: column; gap: 1.15rem; }
+
+  /* ---------------- type ---------------- */
+
+  h1, h2, h3, h4 { text-wrap: balance; margin: 0; }
+
+  h2 {
+    font-family: var(--display);
+    font-optical-sizing: auto;
+    font-weight: 600;
+    font-size: var(--step-2);
+    line-height: 1.1;
+    letter-spacing: -.01em;
+  }
+
+  h3 {
+    font-family: var(--serif);
+    font-weight: 600;
+    font-size: var(--step-1);
+    line-height: 1.25;
+    margin-top: .5rem;
+  }
+
+  h4 {
+    font-family: var(--mono);
+    font-size: .74rem;
+    font-weight: 600;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    color: var(--ink-faint);
+  }
+
+  p { margin: 0; max-width: 66ch; }
+  p + p { margin-top: -.15rem; }
+
+  .lede { font-size: var(--step-1); line-height: 1.5; color: var(--ink-soft); font-weight: 300; }
+
+  strong { font-weight: 600; }
+  em { font-style: italic; }
+
+  code, .num {
+    font-family: var(--mono);
+    font-size: .88em;
+    font-variant-numeric: tabular-nums;
+  }
+  code {
+    background: var(--surface-2);
+    padding: .1em .35em;
+    border-radius: 3px;
+  }
+
+  ul { margin: 0; padding-left: 1.15rem; display: flex; flex-direction: column; gap: .5rem; }
+  li::marker { color: var(--mark); }
+
+  /* ---------------- masthead ---------------- */
+
+  .masthead {
+    padding-block: clamp(3rem, 9vw, 6.5rem) clamp(2rem, 5vw, 3.5rem);
+    display: grid;
+    grid-template-columns: minmax(0, var(--col));
+    justify-content: center;
+  }
+  @media (min-width: 62rem) {
+    .masthead { grid-template-columns: var(--rail) minmax(0, var(--col)); justify-content: start; }
+    .masthead > * { grid-column: 2; }
+    .masthead > .facts { grid-column: 1 / -1; }
+  }
+
+  .eyebrow {
+    font-family: var(--mono);
+    font-size: .74rem;
+    letter-spacing: .18em;
+    text-transform: uppercase;
+    color: var(--mark);
+    display: flex;
+    gap: .6rem;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+  .eyebrow::after {
+    content: "";
+    flex: 1;
+    min-width: 2rem;
+    height: 1px;
+    background: var(--rule);
+  }
+
+  h1 {
+    font-family: var(--display);
+    font-optical-sizing: auto;
+    font-weight: 400;
+    font-size: var(--step-4);
+    line-height: .95;
+    letter-spacing: -.02em;
+    margin-block: 1.1rem .9rem;
+  }
+  h1 em { font-style: italic; font-weight: 400; }
+
+  .thesis {
+    font-size: var(--step-1);
+    line-height: 1.5;
+    max-width: 34ch;
+    color: var(--ink-soft);
+    font-weight: 300;
+    border-left: 2px solid var(--mark);
+    padding-left: 1rem;
+  }
+
+  .facts {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 1px;
+    background: var(--rule);
+    border: 1px solid var(--rule);
+    margin: clamp(2.25rem, 5vw, 3.5rem) 0 0;
+  }
+  @media (min-width: 34rem) { .facts { grid-template-columns: repeat(3, 1fr); } }
+  @media (min-width: 62rem) { .facts { grid-template-columns: repeat(6, 1fr); } }
+  .fact { background: var(--surface); padding: .95rem 1.05rem 1.1rem; }
+  .fact dt {
+    font-family: var(--mono);
+    font-size: .68rem;
+    letter-spacing: .11em;
+    text-transform: uppercase;
+    color: var(--ink-faint);
+  }
+  .fact dd {
+    margin: .3rem 0 0;
+    font-family: var(--display);
+    font-size: 1.65rem;
+    font-weight: 600;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+  }
+  .fact dd small {
+    font-family: var(--mono);
+    font-size: .68rem;
+    font-weight: 400;
+    color: var(--ink-faint);
+    letter-spacing: .02em;
+    display: block;
+    margin-top: .35rem;
+  }
+
+  /* ---------------- query specimens ---------------- */
+
+  .specimens { display: grid; gap: 1rem; grid-template-columns: 1fr; }
+  @media (min-width: 40rem) { .specimens { grid-template-columns: 1fr 1fr; } }
+
+  .specimen {
+    background: var(--surface);
+    border: 1px solid var(--rule);
+    padding: 1.1rem 1.2rem 1.25rem;
+    display: flex;
+    flex-direction: column;
+    gap: .55rem;
+  }
+  .specimen .tag {
+    font-family: var(--mono);
+    font-size: .68rem;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+  }
+  .specimen.lex .tag { color: var(--lex); }
+  .specimen.sem .tag { color: var(--sem); }
+  .specimen q {
+    font-size: var(--step-1);
+    line-height: 1.35;
+    font-weight: 400;
+    quotes: "\201C" "\201D";
+  }
+  .specimen .why { font-size: .92rem; color: var(--ink-soft); line-height: 1.55; }
+
+  /* ---------------- pipeline ---------------- */
+
+  .pipe {
+    display: flex;
+    flex-direction: column;
+    border: 1px solid var(--rule);
+    background: var(--surface);
+  }
+
+  .stage {
+    display: grid;
+    grid-template-columns: 2.2rem minmax(0, 1fr);
+    gap: .15rem .65rem;
+    padding: .8rem 1rem .85rem;
+    border-bottom: 1px solid var(--rule-soft);
+  }
+  .pipe .stage:last-child { border-bottom: 0; }
+  @media (min-width: 44rem) {
+    .stage { grid-template-columns: 2.2rem 7.5rem minmax(0, 1fr); align-items: baseline; }
+  }
+  .stage .n {
+    font-family: var(--mono);
+    font-size: .7rem;
+    color: var(--mark);
+    letter-spacing: .1em;
+  }
+  .stage .name { font-weight: 600; font-size: 1rem; line-height: 1.3; }
+  .stage .what {
+    font-family: var(--mono);
+    font-size: .74rem;
+    color: var(--ink-faint);
+    line-height: 1.5;
+    grid-column: 2 / -1;
+  }
+  @media (min-width: 44rem) { .stage .what { grid-column: 3; } }
+
+  /* ---------------- decision blocks ---------------- */
+
+  .decisions { display: flex; flex-direction: column; gap: 0; border-top: 1px solid var(--rule); }
+  .decision { border-bottom: 1px solid var(--rule); padding-block: 1.25rem; display: flex; flex-direction: column; gap: .45rem; }
+  .decision h3 { margin: 0; font-size: 1.08rem; }
+  .decision p { font-size: .96rem; color: var(--ink-soft); line-height: 1.6; }
+  .decision p strong { color: var(--ink); }
+  .decision .verdict {
+    font-family: var(--mono);
+    font-size: .74rem;
+    letter-spacing: .01em;
+    color: var(--ink-soft);
+    border-left: 2px solid var(--mark);
+    padding-left: .8rem;
+    line-height: 1.6;
+    max-width: 62ch;
+  }
+  .decision .verdict strong { color: var(--mark); font-weight: 600; }
+
+  /* ---------------- tables ---------------- */
+
+  .scroll { overflow-x: auto; border: 1px solid var(--rule); background: var(--surface); }
+  table { border-collapse: collapse; width: 100%; min-width: 26rem; font-size: .9rem; }
+  caption {
+    text-align: left;
+    font-family: var(--mono);
+    font-size: .72rem;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    color: var(--ink-faint);
+    padding: .8rem 1rem .55rem;
+  }
+  th, td {
+    text-align: right;
+    padding: .48rem .52rem;
+    border-bottom: 1px solid var(--rule-soft);
+    font-variant-numeric: tabular-nums;
+    font-family: var(--mono);
+    font-size: .8rem;
+    white-space: nowrap;
+  }
+  th:first-child, td:first-child {
+    text-align: left;
+    font-family: var(--serif);
+    font-size: .95rem;
+    padding-left: 1rem;
+  }
+  th:last-child, td:last-child { padding-right: 1rem; }
+  thead th {
+    font-size: .68rem;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    color: var(--ink-faint);
+    font-weight: 500;
+    border-bottom: 1px solid var(--rule);
+  }
+  tbody tr:last-child td { border-bottom: 0; }
+  tr.best { background: var(--surface-2); }
+  tr.best td { font-weight: 600; }
+  td .win { color: var(--good); font-weight: 600; }
+
+  /* ---------------- bar figure ---------------- */
+
+  figure { margin: 0; display: flex; flex-direction: column; gap: .9rem; }
+  figcaption { font-size: .88rem; color: var(--ink-soft); line-height: 1.55; }
+
+  .chart {
+    border: 1px solid var(--rule);
+    background: var(--surface);
+    padding: 1.15rem 1.2rem 1.25rem;
+    display: flex;
+    flex-direction: column;
+    gap: .9rem;
+  }
+  .legend { display: flex; gap: 1.1rem; font-family: var(--mono); font-size: .7rem; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-faint); flex-wrap: wrap; }
+  .legend span { display: inline-flex; align-items: center; gap: .4rem; }
+  .swatch { width: .8rem; height: .55rem; display: inline-block; }
+  .sw-lex { background: var(--lex); }
+  .sw-sem { background: var(--sem); }
+
+  .bars { display: flex; flex-direction: column; gap: .85rem; }
+  .barrow { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr); gap: .75rem; align-items: center; }
+  .barrow .label {
+    font-family: var(--mono);
+    font-size: .76rem;
+    color: var(--ink-soft);
+    text-align: right;
+  }
+  .barrow.hi .label { color: var(--ink); font-weight: 600; }
+  .pair { display: flex; flex-direction: column; gap: .3rem; }
+  .bar { display: flex; align-items: center; gap: .5rem; }
+  .track { flex: 1; height: .62rem; background: var(--surface-2); position: relative; }
+  .fill {
+    display: block;
+    height: 100%;
+    width: 0;
+    transition: width .9s cubic-bezier(.22, .68, .3, 1);
+  }
+  .fill.lex { background: var(--lex); }
+  .fill.sem { background: var(--sem); }
+  .bar .v {
+    font-family: var(--mono);
+    font-size: .72rem;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink-soft);
+    width: 2.6rem;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .fill { transition: none; }
+    .reveal { opacity: 1 !important; transform: none !important; }
+  }
+
+  /* ---------------- the correction ---------------- */
+
+  .correction {
+    border: 1px solid var(--mark);
+    background: var(--mark-wash);
+    padding: clamp(1.25rem, 3vw, 1.9rem);
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+  }
+  .correction .stamp {
+    font-family: var(--mono);
+    font-size: .7rem;
+    letter-spacing: .16em;
+    text-transform: uppercase;
+    color: var(--mark);
+    font-weight: 600;
+  }
+  .struck {
+    font-family: var(--serif);
+    font-size: var(--step-1);
+    line-height: 1.45;
+    color: var(--ink-soft);
+    text-decoration: line-through;
+    text-decoration-color: var(--mark);
+    text-decoration-thickness: 2px;
+  }
+  .replacement {
+    font-family: var(--serif);
+    font-size: var(--step-1);
+    line-height: 1.45;
+    font-weight: 500;
+  }
+  .replacement::before {
+    content: "\25B8\A0";
+    color: var(--mark);
+  }
+  .correction p { font-size: .95rem; color: var(--ink-soft); line-height: 1.6; }
+
+  .swing {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1px;
+    background: var(--mark);
+    border: 1px solid var(--mark);
+  }
+  .swing div { background: var(--paper); padding: .85rem 1rem; }
+  .swing .k {
+    font-family: var(--mono);
+    font-size: .66rem;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    color: var(--ink-faint);
+  }
+  .swing .pair2 { display: flex; gap: 1rem; margin-top: .5rem; font-family: var(--mono); font-variant-numeric: tabular-nums; }
+  .swing .pair2 b { display: block; font-size: 1.15rem; font-weight: 600; }
+  .swing .pair2 span { font-size: .66rem; color: var(--ink-faint); text-transform: uppercase; letter-spacing: .08em; }
+  .swing .lead b { color: var(--mark); }
+
+  /* ---------------- defect log ---------------- */
+
+  .log { border-top: 1px solid var(--rule); }
+  .log details {
+    border-bottom: 1px solid var(--rule);
+  }
+  .log summary {
+    cursor: pointer;
+    list-style: none;
+    padding: .85rem 0;
+    display: grid;
+    grid-template-columns: 2rem minmax(0, 1fr) auto;
+    gap: .75rem;
+    align-items: baseline;
+  }
+  .log summary::-webkit-details-marker { display: none; }
+  .log summary .idx { font-family: var(--mono); font-size: .74rem; color: var(--mark); }
+  .log summary .ttl { font-size: 1rem; line-height: 1.35; }
+  .log summary .how {
+    font-family: var(--mono);
+    font-size: .68rem;
+    color: var(--ink-faint);
+    text-align: right;
+    white-space: nowrap;
+  }
+  .log details[open] summary .ttl { font-weight: 600; }
+  .log .body {
+    padding: 0 0 1.1rem 2.75rem;
+    display: flex;
+    flex-direction: column;
+    gap: .6rem;
+    font-size: .94rem;
+    color: var(--ink-soft);
+    line-height: 1.6;
+  }
+  .log .body strong { color: var(--ink); }
+  @media (max-width: 34rem) {
+    .log summary { grid-template-columns: 1.6rem minmax(0, 1fr); }
+    .log summary .how { grid-column: 2; text-align: left; }
+    .log .body { padding-left: 0; }
+  }
+
+  /* ---------------- sanity metric table ---------------- */
+
+  .sanity { display: flex; flex-direction: column; border-top: 1px solid var(--rule); }
+  .sanity .item {
+    display: grid;
+    gap: .25rem .9rem;
+    grid-template-columns: 1fr;
+    padding-block: .85rem;
+    border-bottom: 1px solid var(--rule-soft);
+  }
+  @media (min-width: 40rem) { .sanity .item { grid-template-columns: 15rem minmax(0, 1fr); } }
+  .sanity .m { font-family: var(--mono); font-size: .8rem; color: var(--ink); line-height: 1.45; }
+  .sanity .c { font-size: .94rem; color: var(--ink-soft); line-height: 1.5; }
+
+  /* ---------------- closing ---------------- */
+
+  .closer {
+    font-family: var(--display);
+    font-optical-sizing: auto;
+    font-size: var(--step-2);
+    line-height: 1.25;
+    font-weight: 400;
+    max-width: 26ch;
+  }
+  .closer b { font-weight: 600; color: var(--mark); font-style: italic; }
+
+  footer {
+    border-top: 1px solid var(--rule);
+    padding-block: 2rem 3rem;
+    font-family: var(--mono);
+    font-size: .72rem;
+    color: var(--ink-faint);
+    line-height: 1.7;
+    display: grid;
+    grid-template-columns: minmax(0, var(--col));
+    justify-content: center;
+    gap: .5rem;
+  }
+  @media (min-width: 62rem) {
+    footer { grid-template-columns: var(--rail) minmax(0, var(--col)); justify-content: start; }
+    footer > * { grid-column: 2; }
+  }
+
+  .reveal { opacity: 0; transform: translateY(10px); transition: opacity .55s ease, transform .55s ease; }
+  .reveal.in { opacity: 1; transform: none; }
+</style>
+
+<header class="wrap masthead">
+  <div class="eyebrow">Scriptrag &nbsp;&middot;&nbsp; a retrieval system over 44 plays and poems</div>
+  <h1>Retrieving<br><em>Shakespeare</em></h1>
+  <p class="thesis">The evaluation harness was the deliverable. Everything else was a hypothesis waiting to be measured &mdash; and one of them turned out to be wrong.</p>
+
+  <dl class="facts">
+    <div class="fact"><dt>Corpus</dt><dd>44<small>works, 5.6&nbsp;MB</small></dd></div>
+    <div class="fact"><dt>Chunks</dt><dd>2,067<small>scene-aligned</small></dd></div>
+    <div class="fact"><dt>Golden set</dt><dd>50<small>independently written</small></dd></div>
+    <div class="fact"><dt>Best MRR</dt><dd>0.774<small>reranked hybrid</small></dd></div>
+    <div class="fact"><dt>Tests</dt><dd>610<small>zero network calls</small></dd></div>
+    <div class="fact"><dt>AWS spend</dt><dd>&lt;$1<small>whole project</small></dd></div>
+  </dl>
+</header>
+
+<!-- ============================ THE PROBLEM ============================ -->
+<section class="band">
+  <div class="wrap row">
+    <aside class="rail"><b>The brief</b>One corpus, two incompatible kinds of question.</aside>
+    <div class="flow">
+      <h2>Two questions that want different machines</h2>
+      <p>A retrieval system over dramatic text has to answer two things at once, and they pull in opposite directions. One is about <em>meaning</em>; the other is about <em>the exact words</em>. Build for either alone and the other collapses.</p>
+
+      <div class="specimens">
+        <div class="specimen sem">
+          <span class="tag">Semantic</span>
+          <q>the scene where the two brothers argue about the inheritance</q>
+          <span class="why">Shares almost no vocabulary with the passage it wants. Nobody in <em>As You Like It</em> says "inheritance". Keyword search has nothing to grip.</span>
+        </div>
+        <div class="specimen lex">
+          <span class="tag">Lexical</span>
+          <q>the line about the quality of mercy</q>
+          <span class="why">The user already has the words. What they want is the <em>one</em> passage containing them &mdash; a task where an embedding's fuzziness is a liability, not a feature.</span>
+        </div>
+      </div>
+
+      <p>So the system carries four retrieval configurations behind a single <code>Retriever</code> protocol, and the harness measures each against both classes of query separately. The point was never to pick a winner by intuition. It was to make the intuition falsifiable.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================ WHAT WAS BUILT ============================ -->
+<section class="band band-quiet">
+  <div class="wrap row">
+    <aside class="rail"><b>Pipeline</b>Five modules, each with one job and an honest failure mode.</aside>
+    <div class="flow">
+      <h2>What runs, end to end</h2>
+      <p>Raw Gutenberg text in; a ranked list of scene-aligned passages out. Every stage is hand-rolled &mdash; no LangChain, no LlamaIndex &mdash; because the whole point was to be able to explain every line of the retrieval path.</p>
+
+      <div class="pipe">
+        <div class="stage"><span class="n">01</span><span class="name">Ingest</span><span class="what">split the container into 44 works, classify play vs&nbsp;poem, report coverage</span></div>
+        <div class="stage"><span class="n">02</span><span class="name">Chunk</span><span class="what">parse acts, scenes, speaker turns; never split mid-speech</span></div>
+        <div class="stage"><span class="n">03</span><span class="name">Index</span><span class="what">BM25 term sets + Cohere Embed v4 vectors in LanceDB</span></div>
+        <div class="stage"><span class="n">04</span><span class="name">Retrieve</span><span class="what">bm25 &middot; dense &middot; hybrid&nbsp;(RRF) &middot; reranked, all one protocol</span></div>
+        <div class="stage"><span class="n">05</span><span class="name">Eval</span><span class="what">recall, MRR, nDCG, latency &mdash; split by query type</span></div>
+      </div>
+
+      <p>Every chunk carries <code>play</code>, <code>act</code>, <code>scene</code>, <code>characters_present</code>, <code>speaker</code>, and a <code>char_start</code>/<code>char_end</code> span back into its source document. That last pair is load-bearing: the chunk text is always an exact substring of the work it came from, which is what makes a passage quotable, a golden label verifiable, and a parser bug visible.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================ DECISIONS ============================ -->
+<section class="band">
+  <div class="wrap row">
+    <aside class="rail"><b>Choices</b>Each of these could have gone the other way. Here is the reasoning, and what it cost.</aside>
+    <div class="flow">
+      <h2>The decisions, and what they bought</h2>
+
+      <div class="decisions">
+        <article class="decision">
+          <h3>Chunk on scene boundaries, split on speaker turns</h3>
+          <p>A scene is the unit a person actually asks for &mdash; <em>"the scene where&hellip;"</em> is the literal shape of the query. Scenes that exceed the token budget split at speaker turns, never mid-speech, because half of Portia's mercy speech is a worse answer than none of it.</p>
+          <p class="verdict">Cost: a real parser, with real edge cases. Chorus lines, interludes, and act headings with no scene beneath them all had to be handled &mdash; and three of them were handled wrongly first.</p>
+        </article>
+
+        <article class="decision">
+          <h3>Split the corpus into works <em>in ingest</em>, on disk</h3>
+          <p>The source is one 5.6&nbsp;MB file holding all 44 works. Mapping file&nbsp;&rarr;&nbsp;document would have given every chunk <code>play="complete-works"</code> and a coverage report reading <strong>"1 of 1 file parsed"</strong> &mdash; true, and completely useless.</p>
+          <p class="verdict">Splitting first means everything downstream can assume documents equal works, whatever shape the corpus arrives in. The split is materialised to disk with a SHA-256 manifest, so it is auditable rather than a runtime detail.</p>
+        </article>
+
+        <article class="decision">
+          <h3>BM25 candidacy from term overlap, not score sign</h3>
+          <p>Classic Okapi IDF is <code>log((N&minus;n+0.5)/(n+0.5))</code>, which is <strong>exactly zero</strong> for a term appearing in half the corpus. Treating <code>score &gt; 0</code> as "this matched" silently discards genuine matches on common words &mdash; and in a corpus of 44 plays, "king" is a common word.</p>
+          <p class="verdict">The index stores a frozen term set per document alongside the scores. Candidacy comes from overlap; ranking still comes from BM25. Rankings were verified unchanged like-for-like after the fix.</p>
+        </article>
+
+        <article class="decision">
+          <h3>Reciprocal Rank Fusion at k=60, not score normalisation</h3>
+          <p>BM25 scores and cosine similarities are not on comparable scales, and any normalisation that makes them comparable is a tuning knob with no principled setting. RRF only reads <em>ranks</em>: <code>1/(k + rank)</code>. At k=60 the top of each list is flattened, so agreement between arms beats enthusiasm from one.</p>
+          <p class="verdict">That flattening is also RRF's weakness, and the numbers show it &mdash; hybrid is <em>worse</em> than dense on semantic queries because it dilutes a confident single-arm answer. Its real job turned out to be filling the candidate pool for the reranker.</p>
+        </article>
+
+        <article class="decision">
+          <h3>Cohere via Bedrock, with the index claimed before any spend</h3>
+          <p>Embedding runs cost money and take minutes. The first implementation wrote index metadata on clean exit only &mdash; so an interruption at chunk 864 of 2,067 caused the next run to discard everything and start again. Which is exactly what happened.</p>
+          <p class="verdict">The index is now claimed <em>before</em> the first paid call, with a <code>complete</code> flag and an expected-vector count. Resumability that only works when nothing goes wrong is not resumability.</p>
+        </article>
+
+        <article class="decision">
+          <h3>A corpus fingerprint stamped on every result</h3>
+          <p>SHA-256 over chunk ids, chunk text, and the chunking config. It drives idempotent indexing, and it is recorded in every evaluation output alongside the seed and configuration.</p>
+          <p class="verdict">Without it, a results table is a claim about a corpus you can no longer identify. With it, <code>d4cbc43cf1a53b2a</code> means the numbers below can be reproduced or contradicted.</p>
+        </article>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================ PERFORMANCE ============================ -->
+<section class="band band-quiet">
+  <div class="wrap row">
+    <aside class="rail"><b>Results</b>50 queries &middot; 24 lexical, 26 semantic &middot; fingerprint d4cbc43cf1a53b2a</aside>
+    <div class="flow">
+      <h2>What the measurements say</h2>
+      <p>Fifty queries, written by a separate system that had never seen this code or its results, then verified phrase-by-phrase against the corpus. Latency is measured over three repeats; percentiles are nearest-rank, so every figure is an observed value rather than an interpolated one.</p>
+
+      <div class="scroll">
+        <table>
+          <caption>Overall &mdash; all 50 queries</caption>
+          <thead>
+            <tr><th scope="col">Configuration</th><th scope="col">R@1</th><th scope="col">R@10</th><th scope="col">MRR</th><th scope="col">nDCG@10</th><th scope="col">p50</th><th scope="col">p95</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>bm25</td><td>0.440</td><td>0.660</td><td>0.523</td><td>0.557</td><td><span class="win">16 ms</span></td><td>22 ms</td></tr>
+            <tr><td>dense</td><td>0.460</td><td>0.800</td><td>0.563</td><td>0.620</td><td>280 ms</td><td>402 ms</td></tr>
+            <tr><td>hybrid</td><td>0.460</td><td>0.820</td><td>0.570</td><td>0.630</td><td>303 ms</td><td>430 ms</td></tr>
+            <tr class="best"><td>reranked</td><td>0.680</td><td>0.900</td><td>0.774</td><td>0.806</td><td>763 ms</td><td>1,010 ms</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <figure>
+        <div class="chart">
+          <div class="legend">
+            <span><i class="swatch sw-lex"></i> Lexical queries (24)</span>
+            <span><i class="swatch sw-sem"></i> Semantic queries (26)</span>
+          </div>
+          <div class="bars">
+            <div class="barrow">
+              <span class="label">bm25</span>
+              <span class="pair">
+                <span class="bar"><span class="track"><i class="fill lex" data-w="82.1"></i></span><span class="v">.821</span></span>
+                <span class="bar"><span class="track"><i class="fill sem" data-w="24.9"></i></span><span class="v">.249</span></span>
+              </span>
+            </div>
+            <div class="barrow">
+              <span class="label">dense</span>
+              <span class="pair">
+                <span class="bar"><span class="track"><i class="fill lex" data-w="68.7"></i></span><span class="v">.687</span></span>
+                <span class="bar"><span class="track"><i class="fill sem" data-w="44.9"></i></span><span class="v">.449</span></span>
+              </span>
+            </div>
+            <div class="barrow">
+              <span class="label">hybrid</span>
+              <span class="pair">
+                <span class="bar"><span class="track"><i class="fill lex" data-w="77.1"></i></span><span class="v">.771</span></span>
+                <span class="bar"><span class="track"><i class="fill sem" data-w="38.4"></i></span><span class="v">.384</span></span>
+              </span>
+            </div>
+            <div class="barrow hi">
+              <span class="label">reranked</span>
+              <span class="pair">
+                <span class="bar"><span class="track"><i class="fill lex" data-w="100"></i></span><span class="v">1.00</span></span>
+                <span class="bar"><span class="track"><i class="fill sem" data-w="56.5"></i></span><span class="v">.565</span></span>
+              </span>
+            </div>
+          </div>
+        </div>
+        <figcaption>Mean reciprocal rank by query type. The crossing pattern in the top two rows is the original hypothesis, confirmed: BM25 beats dense on lexical queries by a wide margin, dense beats BM25 on semantic ones by 1.8&times;. Each tool is better at the job it was built for.</figcaption>
+      </figure>
+
+      <h3>Reranking is perfect on lexical queries</h3>
+      <p>All 24 return at rank 1 &mdash; recall, success, MRR and nDCG@10 all exactly <span class="num">1.000</span>. A cross-encoder reads query and passage <em>together</em>, so judging whether a passage contains a particular line is close to the easiest thing it can be asked to do. No bag-of-words or bi-encoder gets there.</p>
+
+      <div class="scroll">
+        <table>
+          <caption>Where each configuration lands the answer</caption>
+          <thead>
+            <tr><th scope="col">Configuration</th><th scope="col">Rank 1</th><th scope="col">Top 10</th><th scope="col">Missed</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>bm25</td><td>22 / 50</td><td>33</td><td>17</td></tr>
+            <tr><td>dense</td><td>23 / 50</td><td>40</td><td>10</td></tr>
+            <tr><td>hybrid</td><td>23 / 50</td><td>41</td><td>9</td></tr>
+            <tr class="best"><td>reranked</td><td>34 / 50</td><td>45</td><td>5</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>Hybrid is the weakest link, and still earns its place</h3>
+      <p>It beats dense overall only marginally (<span class="num">0.570</span> vs <span class="num">0.563</span>) and is clearly worse on semantic queries. But it has the best candidate coverage of the three unreranked arms (recall@10 <span class="num">0.820</span>) &mdash; and coverage is exactly what a reranker needs, since it cannot promote a chunk that was never retrieved. Hybrid fills the pool; the reranker orders it.</p>
+
+      <h3>The honest ceiling</h3>
+      <p>Four queries defeat every configuration. All four are semantic, all four are long descriptive paraphrases sharing almost no vocabulary with their scene. And exactly one query is <em>lost</em> by reranking that another arm finds &mdash; the Jailer's Daughter scene in <em>The Two Noble Kinsmen</em>, which all three unreranked arms place at rank 3. Set against eleven additional rank-1 answers, that is a trade worth making.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================ THE CORRECTION ============================ -->
+<section class="band">
+  <div class="wrap row">
+    <aside class="rail"><b>Correction</b>The single most useful thing this project produced.</aside>
+    <div class="flow">
+      <h2>A conclusion the harness took back</h2>
+      <p>Before the golden set reached 50 queries, it had 13. On those 13, dense led reranked on semantic queries <span class="num">0.667</span> to <span class="num">0.550</span>, and I recommended &mdash; twice, in writing &mdash; routing by query type: lexical to the reranker, semantic to the dense arm.</p>
+
+      <div class="correction">
+        <span class="stamp">Struck out on the evidence</span>
+        <p class="struck">Route by query type: lexical queries to the reranker, semantic queries to the dense retriever. No single configuration beats that split.</p>
+        <p class="replacement">Use the reranker for everything. It wins both categories, and routing would make the system measurably worse.</p>
+
+        <div class="swing">
+          <div>
+            <span class="k">Semantic MRR &middot; 13 queries</span>
+            <span class="pair2">
+              <span class="lead"><b>0.667</b><span>dense</span></span>
+              <span><b>0.550</b><span>reranked</span></span>
+            </span>
+          </div>
+          <div>
+            <span class="k">Semantic MRR &middot; 50 queries</span>
+            <span class="pair2">
+              <span><b>0.449</b><span>dense</span></span>
+              <span class="lead"><b>0.565</b><span>reranked</span></span>
+            </span>
+          </div>
+        </div>
+
+        <p>The ordering reverses. Nothing in the code changed between those two tables &mdash; the harness was correct both times. What changed was that six semantic queries became twenty-six, and six is not enough to order two configurations separated by a tenth of a point.</p>
+      </div>
+
+      <h3>Stating a caveat is not the same as acting on it</h3>
+      <p>The 13-query result was never a bug. And I did label it, every single time I quoted it: <em>not strong enough to tune on</em>. Then I made a concrete recommendation from it anyway, and that recommendation propagated into a summary, a README, and a suggested next step.</p>
+      <p>A number carrying "this is provisional" still ends up in a decision. If a sample cannot support a conclusion, the honest output is <strong>"I cannot tell yet"</strong> &mdash; not a conclusion with a footnote attached. That is the strongest argument this project makes for building the harness first, and it only exists because the harness was built first.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================ TESTING ============================ -->
+<section class="band band-quiet">
+  <div class="wrap row">
+    <aside class="rail"><b>Validation</b>610 tests found four of twelve defects. Something else found the rest.</aside>
+    <div class="flow">
+      <h2>How it was tested, and what testing missed</h2>
+      <p>The suite is 610 tests, <code>mypy --strict</code> clean, with <strong>every Bedrock call mocked</strong> &mdash; the test run makes no network requests and costs nothing, so CI runs it on Python 3.11 and 3.13 with no credentials at all, plus a full <code>index</code> and <code>search</code> end to end.</p>
+
+      <p>That suite was necessary and nowhere near sufficient. <strong>Nine of the twelve recorded defects produced no error at all.</strong> They produced plausible, normal-looking output that happened to be wrong &mdash; which is the characteristic failure of a retrieval system. There is no exception to catch and no stack trace; the output is a ranked list that looks exactly like a correct ranked list.</p>
+
+      <h3>What actually caught them</h3>
+      <p>Measuring something whose expected value was known <em>independently of the code</em>:</p>
+
+      <div class="sanity">
+        <div class="item">
+          <span class="m">text coverage per work<br>expect ~97%, saw 80%</span>
+          <span class="c">35,500 characters of dialogue silently dropped &mdash; everything between an act heading and the next scene heading.</span>
+        </div>
+        <div class="item">
+          <span class="m">acts per play<br>expect 5, saw 9</span>
+          <span class="c">A container mis-split handing one play's text to another. The heading matcher had latched onto a cast-list entry 31 lines past the real title.</span>
+        </div>
+        <div class="item">
+          <span class="m">chunk-length distribution<br>saw a 2-token chunk</span>
+          <span class="c"><code>CHORUS.</code> parsed as a section heading. All 13 occurrences in the corpus are speaker cues.</span>
+        </div>
+        <div class="item">
+          <span class="m">a fixture with a term in exactly half the corpus</span>
+          <span class="c">BM25 zero-IDF discarding legitimate matches, because <code>score &gt; 0</code> was the wrong test for "this matched".</span>
+        </div>
+        <div class="item">
+          <span class="m">verified count on a real import<br>43 of 51 accepted</span>
+          <span class="c">A validation gate rejecting <em>correct</em> input: six locators quoted across verse line breaks, which is how anyone quotes poetry.</span>
+        </div>
+        <div class="item">
+          <span class="m">the same eval on 50 queries instead of 13</span>
+          <span class="c">A recommendation I had already given twice, reversed.</span>
+        </div>
+      </div>
+
+      <p>None of those are unit tests. They are <strong>sanity metrics with a known answer</strong>, and every one of them found something a fully passing test suite had not.</p>
+
+      <h3>Ground truth was made adversarial on purpose</h3>
+      <p>A benchmark written by whoever built the retriever tends to ask questions that retriever can already answer. So the queries were authored elsewhere, against a self-contained prompt, by a system with no access to this code &mdash; and because an outside author cannot know internal chunk ids, they supply a <strong>verbatim locator phrase</strong> instead. The importer resolves phrases to ids against the real corpus, and rejects anything it cannot pin down.</p>
+      <p>That indirection is the quality gate. A misremembered line matches nothing. A phrase common to several passages matches too much and cannot be ground truth. Both are refused, because <strong>a wrong label is worse than no label</strong> &mdash; it looks like a retrieval failure forever.</p>
+      <p>One query was rejected and stayed rejected: <em>"Some are born great, some achieve greatness"</em> appears in two passages of <em>Twelfth Night</em>, so it cannot identify a single answer. That is the gate working.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================ DEFECT LOG ============================ -->
+<section class="band">
+  <div class="wrap row">
+    <aside class="rail"><b>The log</b>Twelve entries, in the order they were found. Open any one.</aside>
+    <div class="flow">
+      <h2>Every defect, and how it surfaced</h2>
+      <p>Kept as a numbered sequence because the order is real: each was found by a different instrument, and the later ones exist because the earlier ones taught what to look at.</p>
+
+      <div class="log">
+        <details>
+          <summary><span class="idx">01</span><span class="ttl">Logging bound <code>sys.stderr</code> at configure time</span><span class="how">CLI tests</span></summary>
+          <div class="body"><p>Tests passed individually and failed as a suite. The logger captured the stream object once at startup, so pytest's per-test capture replacement was invisible to it. Fixed with a late-binding proxy that resolves <code>sys.stderr</code> on every write.</p></div>
+        </details>
+
+        <details>
+          <summary><span class="idx">02</span><span class="ttl">Container mis-split &mdash; one play's text handed to another</span><span class="how">anomalous act count</span></summary>
+          <div class="body"><p>The work splitter matched the cast-list entry <code>KING RICHARD THE SECOND</code> rather than the real heading <code>THE LIFE AND DEATH OF KING RICHARD THE SECOND</code> 31 lines earlier. The fix requires a front-matter marker inside a window after the candidate heading.</p><p><strong>I had already reported "44 of 44 located, 100% coverage" at checkpoint 1</strong>, and had to correct it. <em>Located</em> is not <em>correctly located</em>, and a coverage metric that reads 100% when broken measures nothing.</p></div>
+        </details>
+
+        <details>
+          <summary><span class="idx">03</span><span class="ttl">~35,500 characters of dialogue dropped</span><span class="how">coverage metric</span></summary>
+          <div class="body"><p>Content sitting between an act heading and the next scene heading belonged to no scene, so it was never emitted. Found because text coverage read 80% where it should read ~97%.</p></div>
+        </details>
+
+        <details>
+          <summary><span class="idx">04</span><span class="ttl"><code>CHORUS.</code> parsed as a section heading</span><span class="how">smallest chunks</span></summary>
+          <div class="body"><p>All 13 occurrences in the corpus are speaker cues, not structural markers. Found by sorting chunks by length and looking at the bottom &mdash; a two-token chunk is not a scene.</p></div>
+        </details>
+
+        <details>
+          <summary><span class="idx">05</span><span class="ttl"><code>score &gt; 0</code> was the wrong test for a BM25 match</span><span class="how">a small fixture</span></summary>
+          <div class="body"><p>Okapi IDF is exactly zero for a term in half the corpus, so genuine matches on common words scored zero and were discarded as non-matches. The index now stores a term set per document; candidacy comes from overlap, ranking still from BM25.</p></div>
+        </details>
+
+        <details>
+          <summary><span class="idx">06</span><span class="ttl">Resumability that only worked on clean exit</span><span class="how">an actual interruption</span></summary>
+          <div class="body"><p>Index metadata was written at the end of the run, so an interruption at 864 of 2,067 vectors left nothing to resume from and the next run started over. <strong>The resumable path was tested; being killed halfway was not</strong> &mdash; which is the only reason the path exists.</p></div>
+        </details>
+
+        <details>
+          <summary><span class="idx">07</span><span class="ttl">A per-text limit that only spending could find</span><span class="how">a failed paid run</span></summary>
+          <div class="body"><p>Bedrock rejects texts over 2,048 characters for <code>embed-english-v3</code>. Switched to <code>embed-v4:0</code> and added a local per-text ceiling so <code>--dry-run</code> catches the same class of failure before any money moves.</p></div>
+        </details>
+
+        <details>
+          <summary><span class="idx">08</span><span class="ttl">The golden-set builder was biased toward BM25</span><span class="how">re-reading my own docstring</span></summary>
+          <div class="body"><p>The labelling helper surfaced candidates from BM25 only, so any query whose answer BM25 could not find was invisible to whoever was labelling. <strong>I documented this as a limitation at step 4 and did not fix it until after step 8</strong> &mdash; everything measured in between was measured against a set that could only have been labelled from one arm's view. It now merges candidates from every built arm via RRF.</p></div>
+        </details>
+
+        <details>
+          <summary><span class="idx">09</span><span class="ttl">The importer rejected six <em>correct</em> queries</span><span class="how">first real external import</span></summary>
+          <div class="body"><p>Locators were quoted as running prose &mdash; <em>"Tomorrow, and tomorrow, and tomorrow, Creeps in this petty pace"</em> &mdash; where the corpus has a line break. Whitespace is now collapsed on both sides before matching. Verification went from 43 of 51 to 50 of 51. Play titles are likewise compared on significant words, so <code>RICHARD III</code> no longer disagrees with <code>KING RICHARD THE THIRD</code> and real misattributions are not buried in noise.</p></div>
+        </details>
+
+        <details>
+          <summary><span class="idx">10</span><span class="ttl">Thirteen queries produced a confidently wrong recommendation</span><span class="how">growing the golden set</span></summary>
+          <div class="body"><p>See above. The clearest result this project produced, and the only one that changed how I would work rather than how the code works.</p></div>
+        </details>
+
+        <details>
+          <summary><span class="idx">11</span><span class="ttl">Three test assertions were wrong, not the code</span><span class="how">failing tests</span></summary>
+          <div class="body"><p>A chunker test whose name contradicted its own assertion; a fusion test with wrong arithmetic; a fusion test with an unaccounted tie. Worth recording because the reflex on a red test is to change the code.</p></div>
+        </details>
+
+        <details>
+          <summary><span class="idx">12</span><span class="ttl">Treating "100%" as a result rather than a smell</span><span class="how">hindsight</span></summary>
+          <div class="body"><p>Perfect coverage on the first run of a parser over 183,000 lines of Victorian-typeset Shakespeare should have prompted one question: <em>what would this metric look like if it were broken?</em> In that case, the answer was <strong>exactly the same</strong>.</p></div>
+        </details>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================ CLOSE ============================ -->
+<section class="band band-quiet">
+  <div class="wrap row">
+    <aside class="rail"><b>Next</b>In order of likely value.</aside>
+    <div class="flow">
+      <h2>What I would do differently</h2>
+      <ul>
+        <li><strong>Write the sanity metrics first.</strong> Coverage, acts per play, chunk-length distribution &mdash; each found a bug the test suite did not, each took minutes, and I wrote all three <em>after</em> the parser, in response to something looking odd.</li>
+        <li><strong>Test the interruption, not just the resumption.</strong></li>
+        <li><strong>Fix a flagged limitation before building on it.</strong> Documenting the golden-set bias did not stop four steps of measurement happening against a biased set.</li>
+        <li><strong>Refuse to conclude from a sample that cannot support it.</strong> The caveat did not stop the recommendation propagating; only more data did.</li>
+        <li><strong>Ask what a validation gate rejects that it should not.</strong> The importer was tested against deliberately bad input and behaved correctly. It was never tested against correctly quoted input formatted the way a human quotes poetry.</li>
+      </ul>
+
+      <p class="closer">A mediocre retriever you can measure beats a good one you <b>cannot</b>.</p>
+    </div>
+  </div>
+</section>
+
+<footer class="wrap">
+  <div>scriptrag &nbsp;&middot;&nbsp; Python 3.11+ &middot; uv &middot; boto3 &middot; Cohere Embed v4 and Rerank v3.5 via Amazon Bedrock &middot; rank_bm25 &middot; LanceDB &middot; typer &middot; structlog &middot; pytest</div>
+  <div>Corpus: Project Gutenberg, <em>The Complete Works of William Shakespeare</em>, public domain. Fingerprint d4cbc43cf1a53b2a &middot; seed 20240817 &middot; 2,067 chunks &middot; 50 golden queries.</div>
+</footer>
+
+<script>
+  (function () {
+    var reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    function fill(el) { el.style.width = el.dataset.w + "%"; }
+
+    var bars = Array.prototype.slice.call(document.querySelectorAll(".fill"));
+    var reveals = Array.prototype.slice.call(document.querySelectorAll(".reveal"));
+
+    if (reduce || !("IntersectionObserver" in window)) {
+      bars.forEach(fill);
+      reveals.forEach(function (el) { el.classList.add("in"); });
+      return;
+    }
+
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        if (!entry.isIntersecting) return;
+        var el = entry.target;
+        if (el.classList.contains("fill")) {
+          fill(el);
+        } else {
+          el.classList.add("in");
+        }
+        io.unobserve(el);
+      });
+    }, { rootMargin: "0px 0px -8% 0px", threshold: 0.2 });
+
+    bars.concat(reveals).forEach(function (el) { io.observe(el); });
+  })();
+</script>

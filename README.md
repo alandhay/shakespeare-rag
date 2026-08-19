@@ -807,3 +807,11 @@ and *"the quality of mercy"* and *"To be, or not to be"* each land in exactly
 one chunk of the right play — the two queries from the brief, checked before the
 eval depends on them. It also carries named regression tests for the three
 parser bugs found during step 2. Skips itself if `Source/` is absent.
+
+## The written record
+
+| file | what it is |
+|---|---|
+| [progress.md](progress.md) | chronological record of what was built at each checkpoint |
+| [ENGINEERING_LOG.md](ENGINEERING_LOG.md) | what went wrong, how each defect surfaced, what it cost |
+| [docs/index.html](docs/index.html) | a single self-contained page covering architecture, choices, results and validation |
