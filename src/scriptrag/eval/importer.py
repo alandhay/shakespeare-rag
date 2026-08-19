@@ -12,10 +12,22 @@ to be common across the histories is caught here rather than becoming a golden
 answer that every configuration silently fails. **A wrong label is worse than no
 label**: it looks like a retrieval problem forever.
 
-Matching is done on normalised text -- the same fold used by the BM25 analysis
-chain -- so a straight apostrophe matches Gutenberg's curly one. Without that,
-``strain'd`` typed by an author would never match ``strain'd`` in the text, and
-perfectly good queries would be rejected for a typographic detail.
+Matching is deliberately forgiving about two things that are the *quoter's*
+convention rather than the author's error, because rejecting on either would
+throw away perfectly good queries:
+
+**Apostrophes.** Gutenberg sets every one as U+2019; a person types U+0027. The
+same fold the BM25 analysis chain uses is applied to both sides.
+
+**Line breaks.** Verse is line-broken, and anyone quoting two lines writes them
+as running prose: *"Tomorrow, and tomorrow, and tomorrow, Creeps in this petty
+pace"*. In the corpus there is a newline where that comma-space is. Whitespace
+is therefore collapsed on both sides before matching -- which cost six of the
+first fifty-one imported queries before it was added.
+
+It is *not* forgiving about ambiguity or absence. A phrase appearing nowhere is
+almost always a misremembered line, and a phrase appearing twice cannot identify
+ground truth. Both are rejected.
 """
 
 from __future__ import annotations
@@ -107,28 +119,53 @@ class Resolution:
         )
 
 
+def _fold(text: str) -> str:
+    """Normalise for matching: typography, case, and whitespace.
+
+    Collapsing whitespace is what lets a locator quoted as running prose match
+    line-broken verse. See the module docstring.
+    """
+    return " ".join(normalise(text).casefold().split())
+
+
 def _index_text(chunks: Sequence[Chunk]) -> list[tuple[Chunk, str]]:
-    """Chunks paired with their normalised, case-folded text, for matching."""
-    return [(chunk, normalise(chunk.text).casefold()) for chunk in chunks]
+    """Chunks paired with their folded text, for matching."""
+    return [(chunk, _fold(chunk.text)) for chunk in chunks]
 
 
 def _matches(needle: str, haystacks: Sequence[tuple[Chunk, str]]) -> list[Chunk]:
-    folded = normalise(needle).casefold()
+    folded = _fold(needle)
     return [chunk for chunk, text in haystacks if folded in text]
+
+
+#: Words carried by so many titles that sharing one means nothing.
+_TITLE_NOISE = frozenset(
+    {"the", "of", "and", "a", "an", "life", "death", "tragedy", "history", "part", "king"}
+)
+
+
+def _title_words(title: str) -> set[str]:
+    return {
+        word
+        for word in normalise(title).casefold().replace(",", " ").replace(";", " ").split()
+        if word not in _TITLE_NOISE
+    }
 
 
 def _mismatch(candidate: Candidate, chunk: Chunk) -> str | None:
     """Describe a disagreement between the stated location and the match.
 
-    A warning rather than a rejection: the author's act/scene may be off by one
-    while the locator is perfectly good, and the locator is the authority. But a
-    *play* mismatch usually means the phrase was misattributed, so it is worth
-    seeing.
+    A warning rather than a rejection: the author's act may be off by one while
+    the locator is perfectly good, and the locator is the authority. A *play*
+    mismatch usually means misattribution, so it is worth seeing.
+
+    Titles are compared on significant words rather than as substrings, because
+    an outside author will write ``RICHARD III`` where this corpus says ``KING
+    RICHARD THE THIRD``. Those share ``richard`` and are obviously the same
+    play; ``KING LEAR`` and ``THE TRAGEDY OF MACBETH`` share nothing, and that
+    is the case worth flagging.
     """
-    if (
-        candidate.work
-        and normalise(candidate.work).casefold() not in normalise(chunk.play).casefold()
-    ):
+    if candidate.work and not (_title_words(candidate.work) & _title_words(chunk.play)):
         return f"said {candidate.work!r} but the phrase is in {chunk.play!r}"
     if candidate.act and chunk.act and candidate.act.casefold() != chunk.act.casefold():
         return f"said {candidate.act} but the phrase is in {chunk.act}"

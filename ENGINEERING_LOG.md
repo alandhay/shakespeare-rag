@@ -12,7 +12,7 @@ share one shape.
 
 ## The pattern behind nearly every defect
 
-**Seven of the nine bugs below produced no error.** They produced plausible,
+**Nine of the twelve entries below produced no error.** They produced plausible,
 normal-looking output that was wrong. That is the characteristic failure mode of
 a retrieval system: there is no exception to catch, no stack trace, and the
 output is a ranked list that looks exactly like a correct ranked list.
@@ -26,6 +26,8 @@ expected value was known independently of the code**:
 | acts per play (expect 5, saw 9) | container mis-split handing one play's text to another |
 | chunk-length distribution (saw a 2-token chunk) | `CHORUS.` parsed as a section heading |
 | a test fixture with a term in exactly half the corpus | BM25 zero-IDF discarding legitimate matches |
+| verified count on a real external import (43 of 51) | a validation gate rejecting *correct* input |
+| the same eval on 50 queries instead of 13 | a recommendation I had already given twice, reversed |
 | like-for-like re-run after a fix | confirmed the fix changed nothing it shouldn't |
 
 None of those were unit tests. They were **sanity metrics with a known answer**,
@@ -204,7 +206,96 @@ correct answer for that query now appears at **position 3**.
 
 ---
 
-### 9. Test assertions that were wrong, not the code
+### 10. The importer rejected six correct queries over line breaks
+
+**Post-build · found by: the first real external import · cost: ~15 minutes**
+
+A separate system wrote 51 queries against `eval/GOLDEN_SET_PROMPT.md`. The
+first import verified 43 and rejected 8. Six of those rejections were **my
+fault, not the author's**.
+
+They had quoted across verse line breaks and joined the lines with a space,
+which is what anyone quoting poetry does:
+
+> `"Tomorrow, and tomorrow, and tomorrow, Creeps in this petty pace"`
+
+The tell is the capitalised second half — `Creeps`, `And all the men`, `As
+dreams`. In the corpus there is a **newline** where that comma-space is, and my
+matcher did a literal substring comparison on normalised text.
+
+I had already handled the analogous case for apostrophes: Gutenberg sets U+2019
+and a person types U+0027, so both sides are folded. I simply had not thought of
+line breaks as the same class of problem — *the quoter's convention differing
+from the source's typography*.
+
+*Fix:* collapse whitespace on both sides before matching. Verified count went
+from 43 to **50 of 51**.
+
+A second, smaller version of the same mistake: the play-name check compared
+titles as substrings, so `RICHARD III` "disagreed" with `KING RICHARD THE THIRD`
+and five perfectly correct queries carried a spurious warning. Titles are now
+compared on significant words — a shared word means the same play, no shared
+word means a real misattribution. That is the case the check exists for, and it
+was being buried in noise.
+
+**The remaining rejection was genuine and the importer was right:** *"Some are
+born great, some achieve greatness"* appears in two passages of *Twelfth Night*
+— Malvolio reads the forged letter in II.v and it is quoted back in V.i. A
+phrase matching two passages cannot identify ground truth, so it was rejected
+rather than guessed at.
+
+> **The wider lesson:** a validation gate has two failure modes, and the
+> expensive one is not the one you design for. I built this to reject bad
+> ground truth, and it did. But it also rejected good ground truth for a
+> formatting convention, and *that* failure is quieter — it does not look like
+> a bug, it looks like the external author doing a mediocre job.
+
+---
+
+### 11. Thirteen queries produced a confidently wrong recommendation
+
+**Post-build · found by: growing the golden set to 50 · cost: one wrong
+recommendation, stated twice**
+
+With 13 golden queries the semantic column read:
+
+| | semantic MRR |
+|---|---|
+| dense | **0.667** |
+| reranked | 0.550 |
+
+From that I concluded, and told the user twice, that the right move was to
+**route by query type** — lexical to the reranker, semantic to the dense arm —
+because "no single configuration beats that split".
+
+With 50 queries the same column reads:
+
+| | semantic MRR |
+|---|---|
+| dense | 0.449 |
+| **reranked** | **0.565** |
+
+The ordering **reverses**. Reranking wins both categories, and routing by query
+type would make the system worse than simply using the reranker.
+
+The 13-query result was not a bug. It was six semantic queries, and six is not
+enough to order two configurations separated by a tenth of a point. I did label
+the caveat every time I quoted those numbers — *"not strong enough to tune on"*
+— and then made a concrete recommendation from them anyway.
+
+> **The lesson:** stating a caveat is not the same as acting on it. A number
+> carrying "this is provisional" still ends up in a recommendation, a summary,
+> and eventually a decision. If a sample is too small to conclude from, the
+> honest output is *"I cannot tell yet"*, not a conclusion with a footnote.
+
+*What changed:* nothing in the code — the harness was right both times. The
+golden set grew from 13 to 50 queries, written by a separate system for
+independence, and the conclusion changed with it. That is the harness doing
+exactly its job.
+
+---
+
+### 12. Test assertions that were wrong, not the code
 
 **Steps 2, 6 · found by: failing tests · cost: minor, but worth recording**
 
@@ -261,7 +352,8 @@ plausible wrong number.
 | — embedding 2,067 chunks | ~$0.15, 22 Bedrock calls, 31 throttle retries |
 | — re-embedding after the interruption | a few cents |
 | — all reranking, across every eval run | pennies (priced per query) |
-| Tests | 605 |
+| Tests | 610 |
+| Golden set | 50 queries, written independently, every locator verified |
 | Slowest single lesson | the container mis-split — an hour, and a corrected claim |
 
 ---
@@ -281,6 +373,16 @@ which is the only reason the path exists.
 **Fix the flagged limitation before building on it.** The golden-set bias was
 documented at step 4 and fixed after step 8. Everything measured in between was
 measured against a set that could only have been labelled from BM25's view.
+
+**Refuse to conclude from a sample that cannot support it.** The 13-query
+golden set produced a recommendation that 50 queries reversed. I flagged the
+caveat every time and made the recommendation anyway; the caveat did not stop
+it propagating.
+
+**Ask what a validation gate rejects that it should not.** I tested the
+importer against deliberately bad input and it behaved correctly. I did not
+test it against *correctly quoted* input formatted the way a human quotes
+poetry, and that is what it got wrong.
 
 **Treat "100%" as a smell.** Perfect coverage on the first run of a parser over
 183,000 lines of Victorian-typeset Shakespeare should have prompted the question

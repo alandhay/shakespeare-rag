@@ -194,3 +194,88 @@ class TestSummarise:
             "semantic": 1,
             "multi_answer": 0,
         }
+
+
+class TestQuotingConventions:
+    """Two things a quoter does that are convention, not error.
+
+    Rejecting either throws away perfectly good queries, and both cost real
+    imports before they were handled.
+    """
+
+    def _verse(self) -> list[Chunk]:
+        # As the corpus holds it: verse, line-broken.
+        return [
+            make_chunk(
+                "verse",
+                "MACBETH.\nTomorrow, and tomorrow, and tomorrow,\n"
+                "Creeps in this petty pace from day to day.",
+                play="THE TRAGEDY OF MACBETH",
+            )
+        ]
+
+    def test_a_locator_quoted_across_a_line_break_still_matches(self) -> None:
+        """Anyone quoting two verse lines joins them with a space.
+
+        Six of the first fifty-one externally-written queries were rejected
+        for this before whitespace was collapsed on both sides.
+        """
+        [resolution] = resolve(
+            [
+                candidate(
+                    locators=["Tomorrow, and tomorrow, and tomorrow, Creeps in this petty pace"]
+                )
+            ],
+            self._verse(),
+        )
+        assert resolution.ok
+        assert resolution.chunk_ids == ["verse"]
+
+    def test_runs_of_whitespace_are_equivalent(self) -> None:
+        [resolution] = resolve(
+            [candidate(locators=["Creeps    in  this petty pace"])], self._verse()
+        )
+        assert resolution.ok
+
+
+class TestTitleComparison:
+    """An outside author writes RICHARD III where this corpus says KING RICHARD
+    THE THIRD. Warning on that would bury real misattributions in noise."""
+
+    def _plays(self) -> list[Chunk]:
+        return [
+            make_chunk(
+                "r3",
+                "KING RICHARD.\nA horse! A horse! My kingdom for a horse!",
+                play="KING RICHARD THE THIRD",
+            ),
+            make_chunk(
+                "h5",
+                "KING HENRY.\nOnce more unto the breach, dear friends, once more.",
+                play="THE LIFE OF KING HENRY THE FIFTH",
+            ),
+        ]
+
+    def test_a_short_form_title_does_not_warn(self) -> None:
+        [resolution] = resolve(
+            [candidate(locators=["My kingdom for a horse"], work="RICHARD III")],
+            self._plays(),
+        )
+        assert resolution.ok
+        assert resolution.warnings == []
+
+    def test_another_short_form(self) -> None:
+        [resolution] = resolve(
+            [candidate(locators=["Once more unto the breach"], work="HENRY V")],
+            self._plays(),
+        )
+        assert resolution.warnings == []
+
+    def test_a_genuine_misattribution_still_warns(self) -> None:
+        """The case the check exists for: no significant word in common."""
+        [resolution] = resolve(
+            [candidate(locators=["My kingdom for a horse"], work="KING LEAR")],
+            self._plays(),
+        )
+        assert resolution.ok
+        assert "KING LEAR" in resolution.warnings[0]

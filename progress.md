@@ -788,6 +788,53 @@ comfortably under $1.
 
 ---
 
+## The golden set, grown to 50 — and a reversed conclusion ✅
+
+The set was written by a **separate system** against
+`eval/GOLDEN_SET_PROMPT.md`, which had not seen this code or its results. It
+returned 51 queries with verbatim locator phrases; `scriptrag golden import`
+verified them against the corpus.
+
+**First pass: 43 of 51 verified.** Inspecting the rejections showed six were the
+importer's fault — locators quoted across verse line breaks and joined with a
+space, which is how anyone quotes poetry. After collapsing whitespace on both
+sides: **50 of 51**. The one genuine rejection was *"Some are born great, some
+achieve greatness"*, which appears in two passages of *Twelfth Night* and so
+cannot identify a single ground truth.
+
+### Results on 50 queries (24 lexical, 26 semantic)
+
+| configuration | recall@1 | recall@10 | MRR | nDCG@10 | p50 ms |
+|---|---|---|---|---|---|
+| bm25 | 0.440 | 0.660 | 0.523 | 0.557 | **16** |
+| dense | 0.460 | 0.800 | 0.563 | 0.620 | 280 |
+| hybrid | 0.460 | 0.820 | 0.570 | 0.630 | 303 |
+| **reranked** | **0.680** | **0.900** | **0.774** | **0.806** | 763 |
+
+| | lexical MRR | semantic MRR |
+|---|---|---|
+| bm25 | 0.821 | 0.249 |
+| dense | 0.687 | 0.449 |
+| hybrid | 0.771 | 0.384 |
+| **reranked** | **1.000** | **0.565** |
+
+**The hypothesis holds** — BM25 wins lexical, dense wins semantic, by clear
+margins in both directions.
+
+**Reranking is perfect on lexical**: 24 of 24 at rank 1.
+
+**And the 13-query conclusion is reversed.** On the small set dense led semantic
+0.667 to reranked's 0.550, and I recommended routing by query type. On 50
+queries reranked leads 0.565 to 0.449. Routing would now make the system worse.
+Recorded as entry 11 in [ENGINEERING_LOG.md](ENGINEERING_LOG.md); it is the
+clearest thing this project has to say about evaluation.
+
+**Four queries defeat every configuration**, all semantic, all long descriptive
+paraphrases sharing almost no vocabulary with their scene. That is the honest
+ceiling of the current design.
+
+---
+
 ## Remaining steps
 
 All eight build steps are complete. Suggested next work, in order of likely
@@ -795,7 +842,7 @@ value:
 
 | | Work | Why |
 |---|---|---|
-| 1 | **Grow the golden set to 50+ queries** | Nothing else is worth tuning until the numbers can separate close configurations. Both routes are now ready: the builder no longer biases labelling, and `golden import` accepts a set written independently against `eval/GOLDEN_SET_PROMPT.md`. |
-| 2 | Route by query type | The data says lexical → reranked, semantic → dense. No single configuration beats that split. |
-| 3 | Cache query embeddings | Dense and hybrid are ~285ms, almost entirely one Bedrock round trip. |
-| 4 | Sweep the chunk-size budget | Fixed at 800 tokens since step 2 and never varied. Note it changes every chunk id, so re-label or re-map the golden set first. |
+| 1 | Cache query embeddings | Dense and hybrid are ~290ms, almost entirely one Bedrock round trip. |
+| 2 | ~~Route by query type~~ | **Withdrawn.** 50 queries show reranking wins both categories; routing would make the system worse. |
+| 3 | Sweep the chunk-size budget | Fixed at 800 tokens since step 2 and never varied. It changes every chunk id, but the locator format makes re-importing the golden set cheap: locators are text and survive re-chunking. |
+| 4 | Look at the four total failures | All semantic, all long paraphrases. They mark the honest ceiling of the current design. |

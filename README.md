@@ -649,102 +649,105 @@ a fused result looks wrong.
 ## Final results
 
 ```bash
-uv run scriptrag eval --golden eval/golden.example.jsonl   -C bm25 -C dense -C hybrid -C reranked
+uv run scriptrag eval -C bm25 -C dense -C hybrid -C reranked
 ```
 
-13 hand-labelled queries (7 lexical, 6 semantic), 2,067 chunks, corpus
-fingerprint `d4cbc43cf1a53b2a`.
+**50 hand-labelled queries** (24 lexical, 26 semantic), written by a separate
+system against [`eval/GOLDEN_SET_PROMPT.md`](eval/GOLDEN_SET_PROMPT.md) and
+verified locator-by-locator against the corpus. 2,067 chunks, fingerprint
+`d4cbc43cf1a53b2a`.
 
 ### Overall
 
-| configuration | recall@1 | recall@10 | success@10 | MRR | nDCG@10 | p50 ms |
-|---|---|---|---|---|---|---|
-| bm25 | 0.462 | 0.769 | 0.769 | 0.529 | 0.585 | **16** |
-| dense | 0.462 | 0.692 | 0.769 | 0.625 | 0.600 | 285 |
-| hybrid | 0.462 | 0.654 | **0.923** | 0.589 | 0.645 | 289 |
-| **reranked** | **0.731** | **0.808** | **0.923** | **0.792** | **0.783** | 793 |
+| configuration | recall@1 | recall@10 | MRR | nDCG@10 | p50 ms |
+|---|---|---|---|---|---|
+| bm25 | 0.440 | 0.660 | 0.523 | 0.557 | **16** |
+| dense | 0.460 | 0.800 | 0.563 | 0.620 | 280 |
+| hybrid | 0.460 | 0.820 | 0.570 | 0.630 | 303 |
+| **reranked** | **0.680** | **0.900** | **0.774** | **0.806** | 763 |
 
 ### By query type
 
 | | lexical MRR | lexical nDCG@10 | semantic MRR | semantic nDCG@10 |
 |---|---|---|---|---|
-| bm25 | 0.764 | 0.817 | 0.256 | 0.314 |
-| dense | 0.589 | 0.616 | **0.667** | **0.581** |
-| hybrid | 0.613 | 0.705 | 0.561 | 0.576 |
-| **reranked** | **1.000** | **1.000** | 0.550 | 0.530 |
+| bm25 | 0.821 | 0.854 | 0.249 | 0.283 |
+| dense | 0.687 | 0.711 | 0.449 | 0.536 |
+| hybrid | 0.771 | 0.815 | 0.384 | 0.459 |
+| **reranked** | **1.000** | **1.000** | **0.565** | **0.627** |
+
+| | answered at rank 1 | found in top 10 | missed entirely |
+|---|---|---|---|
+| bm25 | 22 / 50 | 33 | 17 |
+| dense | 23 / 50 | 40 | 10 |
+| hybrid | 23 / 50 | 41 | 9 |
+| **reranked** | **34 / 50** | **45** | **5** |
 
 ### What the numbers say
 
-**The original hypothesis held.** BM25 beats dense on lexical queries
-(MRR 0.764 vs 0.589); dense beats BM25 on semantic ones (0.667 vs 0.256). Each
-tool is better at the job it is built for, and the gap is large in both
-directions.
+**The original hypothesis holds, clearly.** BM25 beats dense on lexical queries
+(MRR 0.821 vs 0.687); dense beats BM25 on semantic ones (0.449 vs 0.249, a 1.8×
+gap). Each tool is better at the job it was built for.
 
-**Reranking is transformative on lexical queries.** All seven come back at
-rank 1: MRR and nDCG@10 both 1.000. A cross-encoder reading query and passage
-together is simply better at judging whether a passage contains a specific line
-than any bag-of-words or bi-encoder can be.
+**Reranking is perfect on lexical queries.** All 24 return at rank 1 — recall,
+success, MRR and nDCG@10 all exactly 1.000. A cross-encoder reading query and
+passage together is simply better at judging whether a passage contains a
+particular line than any bag-of-words or bi-encoder can be.
 
-**Dense still wins semantic queries** (0.667 vs reranked's 0.550), which is why
-routing by query type is the obvious next move: send lexical to the reranker and
-semantic to the dense arm and you beat every single configuration here.
+**Reranking also wins semantic queries** (0.565 vs dense's 0.449), and this
+**reverses what 13 queries said**. On the smaller set dense led semantic 0.667
+to 0.550 and I recommended routing by query type. That recommendation was
+wrong: it rested on six semantic queries. See
+[ENGINEERING_LOG.md](ENGINEERING_LOG.md) — it is the clearest illustration in
+this project of why the golden set had to grow before anything was tuned on it.
 
-**A reranker cannot recover what was never retrieved.** Wrapping BM25 instead of
-hybrid, `reranked-bm25` misses *"a prince meets his father's ghost"* entirely —
-because BM25 never retrieved it, so there was nothing to promote. The pool sets
-the ceiling; the reranker only reorders beneath it. That is why it wraps hybrid,
-which finds something relevant for 12 of 13 queries against 10 for either arm.
+**Hybrid is the weakest link in the chain, and still earns its place.** It only
+marginally beats dense overall (0.570 vs 0.563) and is *worse* than dense on
+semantic queries (0.384 vs 0.449) — RRF dilutes a confident single-arm answer.
+But it has the best coverage of the three unreranked arms (recall@10 0.820), and
+coverage is exactly what a reranker needs, since it cannot promote a chunk that
+was never retrieved. Hybrid's job is to fill the pool; the reranker's is to
+order it.
 
-**Latency spans two orders of magnitude.** BM25 16ms, dense and hybrid ~285ms
-(a Bedrock round trip to embed the query), reranked ~790ms (that round trip plus
-a cross-encoder pass). If a system needed sub-100ms, BM25 is the only option
-here, and the right response would be to improve chunking and the analysis chain
-rather than to add a model.
+**Only one query is lost by reranking.** Across 50 queries there is a single
+case where `reranked` misses something another arm found — the Jailer's Daughter
+scene in *The Two Noble Kinsmen*, which all three unreranked arms place at rank
+3. Set against 11 additional rank-1 answers, that is a good trade.
+
+**Four queries defeat everything**, all semantic and all long descriptive
+paraphrases sharing almost no vocabulary with their scene — for example *"a
+powerful official tells a novice that nobody will believe her if she accuses him
+of demanding sex"* (*Measure for Measure* II.iv). These are the genuinely hard
+cases and the honest ceiling of the current design.
+
+**Latency spans two orders of magnitude:** BM25 16ms, dense and hybrid ~290ms (a
+Bedrock round trip to embed the query), reranked ~763ms (that round trip plus a
+20-document cross-encoder pass). If a system needed sub-100ms, BM25 is the only
+option here — and on lexical queries it is genuinely good (MRR 0.821).
 
 ### Two measured improvements
 
-Both were hypotheses from the first run, tested with the harness rather than
+Both were hypotheses from an earlier run, tested with the harness rather than
 assumed:
 
 | change | result |
 |---|---|
-| **rerank 20 candidates, not 50** | *Identical* metrics on every measure, latency −32%, cost −60%. A smaller pool can only ever hurt recall or tie, and here it tied. |
-| **prefix play/act/scene before reranking** | Semantic MRR 0.458 → **0.550**, success@10 0.667 → **0.833**, lexical unchanged at 1.000. |
-
-The second was a direct fix for an observed failure: reranking *"the two
-brothers argue about the inheritance"* had preferred a *Julius Caesar* scene
-containing *"Your brother too must die"* over the correct *As You Like It*
-scene, which it dropped out of the top ten entirely. A bare mid-scene chunk
-gives a cross-encoder no idea which play it is from. With the heading prefixed,
-that query goes from **missing to rank 10**, and *"a prince meets his father's
-ghost"* from rank 2 to rank 1.
-
-The cost is that the reranker now judges text the index never contained, so its
-score is a little less comparable with the arms it is measured against. Both
-settings are in config and both sweeps are one command to re-run.
-
-### The caveat that matters most
-
-**Thirteen queries is too few**, and both tuning decisions above were made on
-them. Several differences rest on one or two queries; the semantic column is six
-queries, one of which defeats every configuration. These numbers show the shape
-of the problem. They are not yet strong enough to tune on, and the sweeps should
-be re-run as the golden set grows.
+| **rerank 20 candidates, not 50** | *Identical* metrics on every measure, latency −32%, cost −60%. |
+| **prefix play/act/scene before reranking** | Fixed a specific failure: reranking *"the two brothers argue about the inheritance"* had preferred a *Julius Caesar* scene containing *"Your brother too must die"* over the correct *As You Like It* scene. A bare mid-scene chunk gives a cross-encoder no idea which play it is from. |
 
 ### What I would do next
 
-**Not more retrievers — more golden queries.** The builder now draws candidates
-from every built configuration and merges them by RRF, so labelling no longer
-biases the set toward whichever arm surfaced the answer. That was a real gap:
-before the fix, labelling *"the two brothers argue about the inheritance"* from
-BM25's candidates would never have shown the right answer at all, since BM25
-ranks it 103rd.
+**Route nothing; the reranker wins both categories.** The obvious remaining work
+is instead:
 
-Then, in order of likely value: route by query type (lexical → reranked,
-semantic → dense, which beats any single configuration); cache query embeddings,
-since dense and hybrid are ~285ms of almost entirely one Bedrock round trip; and
-revisit the chunk-size budget, which has been fixed at 800 tokens since step 2
-and has never been swept.
+1. **Cache query embeddings.** Dense and hybrid are ~290ms of almost entirely
+   one Bedrock round trip.
+2. **Sweep the chunk-size budget.** Fixed at 800 tokens since step 2 and never
+   varied. Note it changes every chunk id, so the golden set needs re-importing
+   afterwards — which the locator format makes cheap, since locators are text
+   and survive re-chunking.
+3. **Look at the four total failures.** All semantic, all long paraphrases.
+   Query expansion is explicitly out of scope here, but the ceiling they mark is
+   real.
 
 ## Growing the golden set
 
