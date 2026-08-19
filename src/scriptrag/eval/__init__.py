@@ -12,6 +12,13 @@ from scriptrag.eval.golden import (
     validate,
 )
 from scriptrag.eval.harness import EvalHarness, EvalRun, QueryOutcome, metric_names
+from scriptrag.eval.importer import (
+    Candidate,
+    Resolution,
+    read_candidates,
+    resolve,
+    summarise,
+)
 from scriptrag.eval.metrics import (
     dcg_at_k,
     mean,
@@ -24,12 +31,14 @@ from scriptrag.eval.metrics import (
 from scriptrag.eval.report import render_markdown, write_run
 
 __all__ = [
+    "Candidate",
     "EvalHarness",
     "EvalRun",
     "GoldenQuery",
     "GoldenSetError",
     "QueryOutcome",
     "QueryType",
+    "Resolution",
     "SelectionError",
     "append_golden",
     "build_query",
@@ -42,10 +51,13 @@ __all__ = [
     "ndcg_at_k",
     "parse_selection",
     "percentile",
+    "read_candidates",
     "recall_at_k",
     "reciprocal_rank",
     "render_markdown",
+    "resolve",
     "success_at_k",
+    "summarise",
     "validate",
     "write_run",
 ]

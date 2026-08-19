@@ -31,6 +31,7 @@ from scriptrag.eval import (
     validate,
     write_run,
 )
+from scriptrag.eval.importer import Resolution, read_candidates, resolve, summarise
 from scriptrag.index import (
     ChunkStore,
     EmbeddingError,
@@ -839,6 +840,106 @@ def golden_list(
     console.print(
         f"{len(queries)} queries - " + ", ".join(f"{k}={v}" for k, v in sorted(counts.items()))
     )
+
+
+@golden_app.command("import")
+def golden_import(
+    candidates_path: Annotated[
+        Path, typer.Argument(help="JSONL written against eval/GOLDEN_SET_PROMPT.md.")
+    ],
+    golden_path: Annotated[
+        Path | None, typer.Option("--golden", help="Golden file to write.")
+    ] = None,
+    dry_run: Annotated[
+        bool, typer.Option("--dry-run", help="Report what would be imported and stop.")
+    ] = False,
+    append: Annotated[
+        bool, typer.Option("--append", help="Add to the golden file instead of replacing it.")
+    ] = False,
+    allow_partial: Annotated[
+        bool,
+        typer.Option(
+            "--allow-partial",
+            help="Keep a query when some of its locators resolved but others did not.",
+        ),
+    ] = False,
+) -> None:
+    """Import queries written elsewhere, resolving locators to chunk ids.
+
+    Every locator is checked against the corpus, so a misremembered line or a
+    phrase common to several passages is rejected here rather than becoming a
+    golden answer that every configuration silently fails. A wrong label is
+    worse than no label: it looks like a retrieval problem forever.
+    """
+    config = _bootstrap()
+    path = golden_path or config.eval.golden_path
+
+    try:
+        candidates = read_candidates(candidates_path)
+        chunks = _chunk_store(config).read_chunks()
+    except (GoldenSetError, IndexNotBuiltError) as exc:
+        console.print(f"[bold red]Error:[/] {exc}")
+        raise typer.Exit(code=2) from exc
+
+    resolutions = resolve(candidates, chunks)
+    kept = [r for r in resolutions if r.ok or (allow_partial and r.chunk_ids)]
+    dropped = [r for r in resolutions if r not in kept]
+
+    _render_import(resolutions, summarise(resolutions))
+
+    if not kept:
+        console.print("[bold red]Nothing could be verified; the golden file is unchanged.[/]")
+        raise typer.Exit(code=1)
+
+    if dry_run:
+        console.print(f"\n[yellow]Dry run:[/] {len(kept)} would be written to {path}")
+        return
+
+    if not append and path.exists():
+        path.unlink()
+    for resolution in kept:
+        try:
+            append_golden(path, resolution.to_golden())
+        except GoldenSetError as exc:
+            console.print(f"[yellow]Skipped:[/] {exc}")
+
+    console.print(f"\n[green]Wrote[/] {len(kept)} queries to {path}")
+    if dropped:
+        console.print(
+            f"[yellow]{len(dropped)} rejected[/] - fix the locators and re-import, "
+            f"or accept a smaller set."
+        )
+
+
+def _render_import(resolutions: list[Resolution], counts: dict[str, int]) -> None:
+    summary = Table(title="Import", show_header=False, title_justify="left")
+    summary.add_column("metric", style="bold")
+    summary.add_column("value")
+    summary.add_row("queries read", str(counts["total"]))
+    summary.add_row("verified", str(counts["accepted"]))
+    summary.add_row("rejected", str(counts["rejected"]))
+    summary.add_row("  by type", f"lexical={counts['lexical']}, semantic={counts['semantic']}")
+    summary.add_row("multi-answer", str(counts["multi_answer"]))
+    summary.add_row("with warnings", str(counts["with_warnings"]))
+    console.print(summary)
+
+    rejected = [r for r in resolutions if not r.ok]
+    if rejected:
+        table = Table(title="Rejected - locator could not be verified", title_justify="left")
+        table.add_column("query", overflow="fold")
+        table.add_column("why", style="red", overflow="fold")
+        for resolution in rejected:
+            table.add_row(resolution.candidate.query, "; ".join(resolution.problems))
+        console.print(table)
+
+    flagged = [r for r in resolutions if r.ok and r.warnings]
+    if flagged:
+        table = Table(title="Verified, but the stated location disagrees", title_justify="left")
+        table.add_column("query", overflow="fold")
+        table.add_column("note", style="yellow", overflow="fold")
+        for resolution in flagged:
+            table.add_row(resolution.candidate.query, "; ".join(resolution.warnings))
+        console.print(table)
 
 
 @golden_app.command("validate")

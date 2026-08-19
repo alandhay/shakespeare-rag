@@ -104,6 +104,7 @@ A [`justfile`](justfile) wraps the common ones. Install the runner with
 | Search | `just search "..."` | `uv run scriptrag search "..." --using hybrid` |
 | Golden set | `just golden add "..."` | `uv run scriptrag golden add "..."` |
 | Check golden set | `just golden validate` | `uv run scriptrag golden validate` |
+| Import external queries | — | `uv run scriptrag golden import <file.jsonl>` |
 | Evaluate | `just eval` | `uv run scriptrag eval` |
 | Cost of embedding | `just index-dry-run` | `uv run scriptrag index --dense --dry-run` |
 | Build vectors (**costs money**) | `just index-dense` | `uv run scriptrag index --dense` |
@@ -175,6 +176,7 @@ src/scriptrag/
     metrics.py     recall, success, MRR, nDCG, percentiles -- pure functions
     golden.py      the JSONL golden set, and validation against the index
     builder.py     selection parsing for the golden-set builder
+    importer.py    resolve externally-written queries to chunk ids
     harness.py     runs every configuration on identical terms
     report.py      markdown table + raw per-query JSON
 ```
@@ -744,6 +746,47 @@ since dense and hybrid are ~285ms of almost entirely one Bedrock round trip; and
 revisit the chunk-size budget, which has been fixed at 800 tokens since step 2
 and has never been swept.
 
+## Growing the golden set
+
+Everything above rests on 13 queries. That is enough to show the shape of the
+problem and not enough to separate configurations differing by a few points, so
+this is the highest-value work remaining.
+
+Two ways to add queries, and the second is better:
+
+**Label them yourself, interactively.**
+
+```bash
+uv run scriptrag golden add "a king divides his kingdom between his daughters" --type semantic
+```
+
+Candidates are drawn from **every built configuration** and merged by RRF, and
+each shows which arms found it (`dense#1  hybrid#5`). That matters: labelling
+from one retriever's candidates biases the set toward it, and not symmetrically
+— label a semantic query from BM25's list and the right answer may never appear,
+so it is never marked relevant, and then every configuration scores worse than
+it should on that query.
+
+**Have a different system write them.** [`eval/GOLDEN_SET_PROMPT.md`](eval/GOLDEN_SET_PROMPT.md)
+is a self-contained prompt for a system that has not seen this code or its
+results. It asks for queries plus a **verbatim locator phrase** from the passage
+that answers each one — because an outside author cannot know this corpus's
+chunk ids, but can quote a line.
+
+```bash
+uv run scriptrag golden import their-output.jsonl --dry-run
+uv run scriptrag golden import their-output.jsonl --append
+```
+
+The importer resolves each locator against the corpus and **rejects anything it
+cannot verify** — a misremembered line, a paraphrase, or a phrase that turns out
+to be common across the histories. It warns when the stated play disagrees with
+where the phrase actually is, which usually means a misattribution. A wrong
+golden label is worse than no label: it looks like a retrieval failure forever.
+
+This is the better option because a benchmark written by whoever built the
+retriever tends to ask the questions it can already answer.
+
 ## Testing
 
 `uv run pytest`. The suite makes **no network calls**: the S3 path is exercised
@@ -752,7 +795,7 @@ so far is the cache, the cleaning pipeline, both sources, the container splitter
 the export and its manifest, the parser, the chunker, the analysis chain, the
 chunk record, the BM25 index, metadata filters, retrieval, the metrics, the
 golden set, the harness, the report, config resolution, ingestion failure
-handling, and the CLI's exit codes and JSON output — **583 tests**.
+handling, and the CLI's exit codes and JSON output — **605 tests**.
 
 `tests/test_corpus_integration.py` additionally runs the real corpus end to end:
 no table-of-contents entry goes missing, plays and poems classify correctly,

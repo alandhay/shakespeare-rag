@@ -1,5 +1,11 @@
 # Progress log
 
+> Companion document: [ENGINEERING_LOG.md](ENGINEERING_LOG.md) records every
+> defect found during the build, how each surfaced, what it cost, and what
+> changed as a result. This file is the chronological record of what was
+> *built*; that one is the record of what went *wrong*, which is the more
+> instructive half.
+
 A running record of milestones: what was built, what it produced, what comes
 next, and which decisions were made along the way. Updated at each checkpoint.
 
@@ -723,7 +729,37 @@ Cost: the reranker now judges text the index never held, so its score is a
 little less comparable with the arms it is measured against. Kept in config and
 documented; the sweep is one command.
 
-### 4. Work-sample polish
+### 5. An independent route for the golden set
+
+The remaining bias is that the queries themselves were written by whoever built
+the system. `eval/GOLDEN_SET_PROMPT.md` is a self-contained prompt for a system
+that has not seen this code or its results.
+
+The design problem: an outside author cannot know this corpus's chunk ids. So
+the prompt asks for a **verbatim locator phrase** from the passage that answers
+each query, and `scriptrag golden import` resolves locators to ids locally. The
+outside system does the judgement; the tooling does the mechanical part.
+
+That indirection doubles as the quality gate. Every locator is checked against
+the corpus:
+
+| case | outcome |
+|---|---|
+| resolves to exactly one passage | accepted |
+| appears nowhere | **rejected** — a misremembered line or a paraphrase |
+| matches several passages | **rejected** — cannot identify ground truth |
+| under 12 characters | **rejected** — too short to be reliable |
+| resolves, but the stated play disagrees | accepted **with a warning** — the locator is the authority, but a play mismatch usually means misattribution |
+
+Matching normalises typographic apostrophes with the same fold the BM25 analysis
+chain uses, so an author typing `strain'd` matches Gutenberg's `strain'd`.
+Without that, good queries would be rejected over a typographic detail.
+
+Verified against deliberately bad input: a misquoted line and an ambiguous
+phrase were both rejected; a correctly-quoted line attributed to the wrong play
+was imported with a warning naming the real play.
+
+### 6. Work-sample polish
 
 - GitHub Actions CI: ruff, ruff format, mypy, pytest on Python 3.11 and 3.13,
   plus an end-to-end `index` + `search`. No secrets needed -- the suite makes no
@@ -746,7 +782,7 @@ both sweeps as the golden set grows.
 
 ### Quality gates
 
-ruff clean and formatted, `mypy --strict` clean, **583 tests passing**, no
+ruff clean and formatted, `mypy --strict` clean, **605 tests passing**, no
 network calls in the test suite. Total AWS spend across the whole project:
 comfortably under $1.
 
@@ -759,7 +795,7 @@ value:
 
 | | Work | Why |
 |---|---|---|
-| 1 | **Grow the golden set to 50+ queries** | Nothing else is worth tuning until the numbers can separate close configurations. The builder no longer biases labelling, so this is now unblocked. |
+| 1 | **Grow the golden set to 50+ queries** | Nothing else is worth tuning until the numbers can separate close configurations. Both routes are now ready: the builder no longer biases labelling, and `golden import` accepts a set written independently against `eval/GOLDEN_SET_PROMPT.md`. |
 | 2 | Route by query type | The data says lexical → reranked, semantic → dense. No single configuration beats that split. |
 | 3 | Cache query embeddings | Dense and hybrid are ~285ms, almost entirely one Bedrock round trip. |
 | 4 | Sweep the chunk-size budget | Fixed at 800 tokens since step 2 and never varied. Note it changes every chunk id, so re-label or re-map the golden set first. |

@@ -65,7 +65,7 @@ search *ARGS:
 eval *ARGS:
     uv run scriptrag eval {{ARGS}}
 
-# Golden set: add / list / validate.
+# Golden set: add / list / validate / import.
 golden *ARGS:
     uv run scriptrag golden {{ARGS}}
 
