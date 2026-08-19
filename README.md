@@ -1,0 +1,549 @@
+# scriptrag
+
+Retrieval over a corpus of theatrical scripts (public-domain plays as unstructured
+text), built to answer two different kinds of question with two different
+strategies — and, more importantly, to **measure** which one actually wins:
+
+| Query class | Example | Expected winner |
+|---|---|---|
+| Semantic | *"the scene where the two brothers argue about the inheritance"* | dense |
+| Lexical  | *"the line about the quality of mercy"* | BM25 |
+
+The evaluation harness is the primary deliverable. Four retrieval
+configurations (BM25, dense, hybrid RRF, reranked) are built so they can be
+compared on the same golden set, with Recall@k, MRR, nDCG@10 and latency
+percentiles broken down by query type.
+
+No LangChain, no LlamaIndex. The retrieval path is hand-rolled end to end.
+
+## Status
+
+Built in reviewable steps. Current position:
+
+- [x] **1. Skeleton, config, ingestion, local cache**
+- [x] **2. Chunker (act/scene/speaker parsing) + parse statistics**
+- [x] **3. BM25 index and retriever, end-to-end CLI search**
+- [x] **4. Eval harness and golden-set builder CLI**
+- [x] **5. Dense retrieval via Cohere Embed on Bedrock**
+- [ ] 6. Hybrid fusion (RRF)
+- [ ] 7. Reranking via Cohere Rerank on Bedrock
+- [ ] 8. Final comparison across all four configurations
+
+## Setup
+
+Requires Python 3.11+ and [uv](https://docs.astral.sh/uv/).
+
+```bash
+uv sync --all-groups
+```
+
+Then copy the example environment file and edit as needed:
+
+```bash
+cp .env.example .env
+```
+
+`.env` is gitignored. **AWS credentials are never read from it** — `boto3`'s
+standard chain is used (`aws configure`, SSO, instance role, or `AWS_*`
+variables), so this repository never handles a secret directly.
+
+### The corpus
+
+```
+Source/
+  ProjectGutenberg-completeworksShakespeare2026.txt   the original container (5.6MB)
+  works/
+    00-the-sonnets.txt                                one file per work
+    07-the-tragedy-of-hamlet-prince-of-denmark.txt
+    ...                                               44 in total
+    manifest.json                                     provenance for each one
+```
+
+Both are committed. `Source/` holds Project Gutenberg eBook #100, *The Complete
+Works of William Shakespeare* — a single file containing all 44 works.
+`Source/works/` is that file split up, regenerated with:
+
+```bash
+uv run scriptrag export-works
+```
+
+**The pipeline reads `Source/works/`, not `Source/`.** The split directory is
+the default corpus because one object per work is the layout this takes in S3 —
+running against it exercises the same code path production will. Splitting the
+container remains supported and tested; it simply no-ops on single-work files.
+
+`Source/` is read **non-recursively** by the export command, so it cannot pick
+up its own output as additional source files. If you point
+`SCRIPTRAG_SOURCE__LOCAL_DIR` at a directory containing both a container and its
+split output, set `SCRIPTRAG_SOURCE__RECURSIVE=false` or you will ingest
+everything twice.
+
+Set `SCRIPTRAG_SOURCE__KIND=s3` plus `SCRIPTRAG_SOURCE__S3_BUCKET` to read from
+S3 instead. Both backends go through the same `DocumentSource` interface;
+nothing downstream knows which is in use.
+
+## Commands
+
+A [`justfile`](justfile) wraps the common ones. Install the runner with
+`uv tool install rust-just`, or ignore it and use the `uv run` equivalents:
+
+| Task | `just` | direct |
+|---|---|---|
+| Install deps | `just install` | `uv sync --all-groups` |
+| Tests | `just test` | `uv run pytest` |
+| Types | `just typecheck` | `uv run mypy` |
+| Lint | `just lint` | `uv run ruff check src tests` |
+| All checks | `just check` | — |
+| Show config | `just config` | `uv run scriptrag config` |
+| Ingest corpus | `just ingest` | `uv run scriptrag ingest` |
+| Re-split container | `just export-works` | `uv run scriptrag export-works` |
+| Chunk + parse stats | `just chunk` | `uv run scriptrag chunk` |
+| Build indexes | `just index` | `uv run scriptrag index` |
+| Search | `just search "..."` | `uv run scriptrag search "..."` |
+| Golden set | `just golden add "..."` | `uv run scriptrag golden add "..."` |
+| Evaluate | `just eval` | `uv run scriptrag eval` |
+| Cost of embedding | `just index-dry-run` | `uv run scriptrag index --dense --dry-run` |
+| Build vectors (**costs money**) | `just index-dense` | `uv run scriptrag index --dense` |
+| Clear cache | `just cache-clear` | `uv run scriptrag cache-clear` |
+
+Useful `ingest` flags: `--limit N`, `--refresh` (ignore cache hits),
+`--no-cache`, `--json`.
+
+## Architecture
+
+```
+src/scriptrag/
+  config.py        every tunable value in the system, one file
+  logging.py       structlog setup + `log_duration` timing helper
+  models.py        domain objects, free of I/O and of boto3/lancedb
+  cli.py           typer entry points — thin, no logic
+  ingest/
+    sources.py     DocumentSource protocol; local-dir and S3 backends
+    cache.py       content-addressed disk cache, atomic writes
+    cleaning.py    binary sniff, decoding, Gutenberg boilerplate removal
+    works.py       splits a multi-work container into one document per work
+    export.py      writes split works back to disk, one file per work
+    service.py     orchestration; per-file failures never abort the batch
+  chunk/
+    parser.py      acts, scenes, speaker turns; declines rather than guesses
+    chunker.py     scenes -> chunks, split on speaker turns within a budget
+  index/
+    tokenize.py    the analysis chain, shared by indexing and querying
+    store.py       chunks.jsonl + fingerprint: the canonical chunk record
+    bm25.py        fitted BM25 model, its row order, and its term sets
+    service.py     ingest -> chunk -> index, idempotent on a fingerprint
+    embed.py       Cohere Embed on Bedrock: batching, backoff, validation
+    vectorstore.py VectorStore interface + LanceDB implementation
+  retrieve/
+    base.py        Retriever protocol, Result, validated metadata filters
+    bm25.py        BM25Retriever
+    dense.py       DenseRetriever
+    registry.py    build configurations by name
+  eval/
+    metrics.py     recall, success, MRR, nDCG, percentiles -- pure functions
+    golden.py      the JSONL golden set, and validation against the index
+    builder.py     selection parsing for the golden-set builder
+    harness.py     runs every configuration on identical terms
+    report.py      markdown table + raw per-query JSON
+```
+
+### Design notes for step 1
+
+**A source abstraction, not S3 everywhere.** `LocalDirectorySource` and
+`S3Source` both satisfy `DocumentSource`, so the pipeline runs today against a
+directory and switches to a bucket by changing one environment variable. The
+boto3 client is constructed lazily, so importing the module — in a test, say —
+never touches AWS.
+
+**Cache invalidation by source version.** Entries are keyed by source key and
+invalidated on the object's `version`: an S3 ETag, or `mtime:size` locally. An
+object whose backend reports no version is treated as permanently stale, because
+there is no way to prove it has not changed. Blobs and their metadata are
+written as separate sidecar files via `os.replace`, which is atomic on Windows
+and POSIX alike, so a crash mid-write cannot leave a half-entry that reads back
+as valid. Cached bytes are checksummed on read.
+
+**Failure is per-file, and it is reported.** A malformed, empty or unfetchable
+file produces a `SkippedDocument` with a reason — never a crash, and never a
+silent success. Ingestion ends with a coverage figure and a breakdown by skip
+reason.
+
+**Binary sniffing before decoding.** `latin-1` decodes *any* byte sequence
+without raising, so an image accidentally dropped into the bucket would
+otherwise be indexed as mojibake. A NUL byte or >10% non-text bytes in the
+leading sample marks a payload undecodable.
+
+**One document per work, not per file.** The corpus is a single container
+holding 44 works, so a file-to-document mapping would give every chunk
+`play="complete-works"` and a parse-coverage report reading "1 of 1 file" — true,
+and useless. `works.py` splits the container so everything downstream can assume
+documents == works, whatever the corpus layout. The split is driven by the
+master table of contents rather than by scanning the body for headings: the TOC
+states what *should* be present, so a work we fail to locate is **reported as
+missing** rather than silently absorbed into its neighbour. A body-scan cannot
+tell "no such work" from "found everything". Single-work files pass through
+untouched, which is the shape the corpus takes once it is per-play objects in S3.
+
+**The split is materialised on disk, with a manifest.** `export-works` writes
+the 44 works out as individual files plus a `manifest.json` recording, per work,
+its source container, the exact character range it occupied, its SHA-256, and
+the ingest settings in force — without which the checksums are unreproducible.
+The text files themselves carry no provenance headers: anything prepended would
+be chunked and embedded as though it were dialogue. Files are written with LF
+endings so the committed corpus checksums identically on every platform.
+
+The exported files are verified as a faithful record, not a drifting copy: an
+integration test ingests the container *and* the split directory and asserts the
+two produce identical SHA-256s for all 44 works, and that the manifest matches
+what is actually on disk.
+
+**A single-work file takes its title from its own heading.** Reading
+`07-the-tragedy-of-hamlet-prince-of-denmark.txt` must not put that string into
+the `play` metadata of every chunk, so the work's own uppercase heading line is
+preferred and the filename is only a fallback.
+
+**Plays and poems are classified, not assumed.** Six of the 44 works — the
+sonnets, *Venus and Adonis*, and the rest — have no acts, scenes or speakers.
+They are detected by looking for act headings rather than by a hard-coded title
+list, tagged `work_kind="poem"`, and will take a fallback chunking path so they
+stay retrievable without pretending to carry act or speaker metadata.
+
+**Gutenberg boilerplate is stripped at ingest.** Roughly 20KB of licence prose
+wraps every Gutenberg file; left in, it gets chunked and embedded alongside
+dialogue and becomes a confident nearest neighbour for any query about rights.
+Stripping is conservative — absent or implausibly ordered markers leave the text
+untouched — and is recorded per document so the effect is visible in the report.
+
+### Step 1 results
+
+`uv run scriptrag ingest` against the committed corpus:
+
+| | |
+|---|---|
+| files listed / ingested | 1 / 1 |
+| containers split | 1 |
+| works ingested | **44** (38 plays, 6 poems) |
+| skipped | 0 |
+| file coverage | 100% |
+| work coverage | 100% (44 of 44 TOC entries located) |
+
+Re-ingesting the exported `Source/works/` gives the same 44 works with byte-identical
+checksums and zero container splits.
+
+The six works classified as poems are exactly the canonical non-dramatic set:
+*The Sonnets*, *A Lover's Complaint*, *The Passionate Pilgrim*, *The Phoenix and
+the Turtle*, *The Rape of Lucrece*, *Venus and Adonis*. The 38 plays are the 36
+of the First Folio plus *Pericles* and *The Two Noble Kinsmen*.
+
+### Step 2 results
+
+`uv run scriptrag chunk`:
+
+| | |
+|---|---|
+| works parsed | **44 / 44** (100%) |
+| chunks | **2,067** — 284 whole scenes, 1,689 scene parts, 93 poem parts, 1 oversized speech |
+| acts / scenes | 191 / 785 |
+| speeches | 31,696 |
+| distinct speakers | 1,382 |
+| scenes split on speaker turns | 506 |
+| tokens per chunk (budget 800) | mean 637, min 61, max 894 |
+| text coverage | ≥97.5% per work; the remainder is front matter |
+
+Every play reports exactly five acts (six for *The Taming of the Shrew*, which
+has an Induction). Three invariants are asserted over the whole corpus: every
+chunk is a **verbatim slice** of its document, chunks never **overlap**, and no
+chunk begins **mid-speech**.
+
+### Design notes for step 2
+
+**Formats were measured, not assumed.** Four rules that looked obvious turned
+out to be wrong on real text:
+
+- *Casing does not identify front matter.* Most plays list scenes in the
+  contents block as mixed-case `Scene I.`, but **1 Henry VI** switches to
+  uppercase `SCENE I.` from Act II onward. A real scene heading is identified
+  by what follows it — dialogue — not by how it is typeset.
+- *"Contains a speaker cue" is too weak a test.* `DIANA.` is an entry in the
+  **Pericles** cast list. A real scene contains at least three cues.
+- *An act heading is not always adjacent to its first scene.* **Pericles** puts
+  a fifty-line Gower chorus in between. Treating only scene headings as
+  section-openers silently discarded ~21,600 characters of it.
+- *`CHORUS.` is a character, not a section.* All thirteen occurrences are
+  speaker cues. Treating the word as a heading split each chorus away from its
+  act and left six-token chunks containing only a stage direction.
+
+**A scene is the unit of retrieval.** It is a self-contained piece of action,
+which is what a semantic query is actually asking for. Only scenes over the
+token budget are split, always on a speaker turn.
+
+**A speech is never cut.** A single speech that exceeds the budget is kept
+whole and counted as `oversized_speech` — one exists in the corpus. Truncating
+it would be worse than an oversized chunk.
+
+**Poems take a fallback path.** The six non-dramatic works are cut on stanza
+boundaries and claim no act, scene or speaker metadata, rather than having
+plausible-looking structure invented for them.
+
+**Chunks are disjoint by default** (`overlap_turns = 0`). Overlapping text makes
+it ambiguous which chunk a golden query should mark relevant, and the evaluation
+matters more here than a marginal recall gain.
+
+### Step 3 results
+
+```bash
+uv run scriptrag index
+uv run scriptrag search "the line about the quality of mercy"
+```
+
+2,067 chunks indexed; the BM25 build takes about a second. Re-running `index` is
+a no-op unless the corpus fingerprint changed, and `--force` overrides that.
+
+Searching is filterable end to end:
+
+```bash
+uv run scriptrag search "madness and grief" --play Hamlet -c Ophelia
+uv run scriptrag search "banishment" --act IV --work-kind play
+```
+
+**How BM25 actually does**, measured rather than assumed — rank of the true
+source chunk among 2,067:
+
+| query | rank |
+|---|---|
+| *the quality of mercy is not strained* | **1** |
+| *a horse a horse my kingdom for a horse* | **1** |
+| *friends romans countrymen lend me your ears* | **1** |
+| *all the world's a stage* | 2 |
+| *if music be the food of love* | 6 |
+| *to be or not to be that is the question* | 10 |
+| *the scene where the two brothers argue about the inheritance* (semantic) | **103** |
+
+Three of six exact phrases at rank 1 and all six within the top ten — respectable,
+but BM25 is a bag of words with no phrase awareness, and length normalisation
+penalises exactly the long scene chunks that contain the famous speeches. The
+semantic query lands its correct answer (*As You Like It* I.i, Orlando and Oliver
+on their father's will) at **rank 103**, which is the failure the dense arm exists
+to fix. Putting real numbers on both is what step 4 is for.
+
+### Design notes for step 3
+
+**One analysis chain, shared by indexing and querying.** If the two disagreed,
+a query token that can never match an indexed token would simply contribute
+nothing — no error, just quietly worse retrieval. Gutenberg sets every
+apostrophe as U+2019, so folding it to ASCII is load-bearing: without it,
+`summer's` typed by a user never matches `summer's` in the text.
+
+**No stemming, no stopword removal.** Stemming would blur the very distinction
+between the lexical and semantic arms that this project exists to measure, and
+its behaviour on Early Modern English is not obviously right. Stopword removal
+would damage short quoted phrases — *"the quality of mercy"* is four stopwords
+and one content word.
+
+**Candidacy comes from term overlap, not from the score.** `BM25Okapi` uses the
+classic IDF, `log((N − n + 0.5) / (n + 0.5))`, which is *exactly zero* for a term
+occurring in half the corpus. A chunk can contain every word of the query and
+still score zero, so filtering on `score > 0` silently discards it — a
+single-term query on a mid-frequency word would return nothing at all. The index
+therefore stores per-chunk term sets, and the score only orders candidates.
+
+**Filtering happens after scoring.** IDF depends on corpus-wide document
+frequencies. Re-fitting over a filtered subset would make a term's rarity depend
+on whatever filter the user typed; scoring globally and then discarding keeps it
+a property of the corpus.
+
+**Indexing is idempotent on a fingerprint** covering every chunk id, its text,
+and the chunking settings. Cheap insurance now, necessary in step 5 when a
+rebuild means paying to re-embed. The fingerprint is also the index version that
+every eval result will quote.
+
+### Step 4 results — the evaluation harness
+
+The harness is the deliverable, so it exists before dense retrieval does. It
+runs every configuration over the same golden set, on identical terms, and
+writes two artefacts per run: a markdown comparison table and a raw per-query
+JSON file.
+
+```bash
+uv run scriptrag golden add "the line about the quality of mercy" --type lexical
+uv run scriptrag golden validate
+uv run scriptrag eval
+```
+
+A worked example golden set is committed at
+[`eval/golden.example.jsonl`](eval/golden.example.jsonl) — 13 hand-labelled
+queries, 7 lexical and 6 semantic. Its answers were identified from the text
+itself, **not** from what BM25 returned, because labelling only what one
+retriever surfaces biases the golden set towards it. Run it with:
+
+```bash
+uv run scriptrag eval --golden eval/golden.example.jsonl
+```
+
+**BM25 alone, on that set:**
+
+| | n | recall@1 | recall@5 | recall@10 | success@10 | MRR | nDCG@10 | p50 ms | p95 ms |
+|---|---|---|---|---|---|---|---|---|---|
+| **overall** | 13 | 0.462 | 0.692 | 0.769 | 0.769 | 0.529 | 0.585 | 26.8 | 47.9 |
+| **lexical** | 7 | 0.714 | 0.857 | **1.000** | **1.000** | **0.764** | **0.817** | 22.4 | 30.3 |
+| **semantic** | 6 | 0.167 | 0.500 | 0.500 | 0.500 | **0.256** | **0.314** | 30.5 | 47.9 |
+
+BM25 finds every lexical answer within ten results and puts most at rank 1. On
+semantic queries it misses half of them entirely — MRR **0.764 vs 0.256**, a
+threefold gap. That is the number the dense arm has to close, and it is now
+measured rather than asserted.
+
+The three semantic queries BM25 fails completely are listed by name in the
+report: the brothers arguing over the inheritance, the lovers meeting at the
+feast, and the prince meeting his father's ghost. None share enough vocabulary
+with their answer for a bag-of-words model to find them.
+
+### Design notes for step 4
+
+**Recall and Success are both reported, and they are not the same thing.**
+Recall is the fraction of the relevant set retrieved, so Recall@1 is capped at
+`1/|relevant|` — a query with three right answers scores at most 0.33 however
+perfect the retriever. That is the correct definition and it is kept, but it is
+unreadable alone, so Success@k (1.0 if *any* relevant chunk is in the top k) is
+reported beside it. Reporting only one would flatter or damn the system
+depending on which.
+
+**Metrics are pure functions with hand-worked tests.** The arithmetic of an
+evaluation is the one part that must be beyond doubt, and it is only beyond
+doubt if it can be checked against values computed by hand rather than against
+the implementation's own output.
+
+**One retrieval per query, sliced at every depth.** Issuing separate searches
+for k=1, k=5 and k=10 would let a non-deterministic retriever disagree with
+itself between depths.
+
+**Latency is a median of repeats** (three by default). A single timing on a
+laptop is mostly noise, and one scheduler hiccup would otherwise become the p95
+of the whole run.
+
+**A stale golden id stops the run.** A golden query pointing at a chunk that no
+longer exists does not raise anything — it scores zero, for every
+configuration, forever, and drags the averages down in a way that looks like a
+retrieval problem rather than a bookkeeping one. `eval` validates before it
+runs and refuses rather than quietly biasing the numbers.
+
+**Provenance is recorded, not assumed.** Every result file carries the index
+fingerprint, the chunking and retrieval settings, the seed, the golden path and
+the platform, so any number can be traced back to what produced it. Run
+directories are named for the fingerprint, so results from different corpora
+cannot be confused.
+
+**Failures are listed by name.** Averages hide the interesting cases; the report
+names every query where a configuration retrieved nothing relevant, which is
+what actually leads to an improvement.
+
+### Step 5 results — BM25 vs dense
+
+```bash
+uv run scriptrag index --dense --dry-run   # what it would cost
+uv run scriptrag index --dense             # 2,067 chunks, 22 Bedrock calls
+uv run scriptrag eval --golden eval/golden.example.jsonl
+```
+
+| configuration | n | recall@1 | recall@5 | recall@10 | success@10 | MRR | nDCG@10 | p50 ms | p95 ms |
+|---|---|---|---|---|---|---|---|---|---|
+| **overall** — bm25 | 13 | 0.462 | 0.692 | 0.769 | 0.769 | 0.529 | 0.585 | 19.5 | 25.9 |
+| **overall** — dense | 13 | 0.462 | 0.615 | 0.692 | 0.769 | **0.625** | **0.600** | 283.1 | 756.7 |
+| **lexical** — bm25 | 7 | 0.714 | 0.857 | **1.000** | **1.000** | **0.764** | **0.817** | 16.2 | 25.9 |
+| **lexical** — dense | 7 | 0.571 | 0.571 | 0.714 | 0.714 | 0.589 | 0.616 | 283.1 | 756.7 |
+| **semantic** — bm25 | 6 | 0.167 | 0.500 | 0.500 | 0.500 | 0.256 | 0.314 | 19.5 | 23.6 |
+| **semantic** — dense | 6 | 0.333 | **0.667** | **0.667** | **0.833** | **0.667** | **0.581** | 279.5 | 299.9 |
+
+**Each wins its own class, and the prediction holds.** On semantic queries dense
+more than doubles BM25's MRR (0.667 vs 0.256); on lexical queries BM25 is ahead
+(0.764 vs 0.589) and finds every answer within ten results where dense finds
+five of seven.
+
+**The failures are complementary**, which is the whole argument for step 6.
+Rank of the first correct answer:
+
+| type | bm25 | dense | query |
+|---|---|---|---|
+| lexical | 1 | 1 | *a horse a horse my kingdom for a horse* |
+| lexical | 1 | 8 | *friends romans countrymen lend me your ears* |
+| lexical | 4 | 1 | *if music be the food of love play on* |
+| lexical | **1** | **MISS** | *out damned spot* |
+| lexical | 1 | 1 | *the quality of mercy* |
+| lexical | 10 | **1** | *to be or not to be* |
+| lexical | **1** | **MISS** | *tomorrow and tomorrow and tomorrow* |
+| semantic | 3 | 1 | *a king divides his kingdom between his daughters* |
+| semantic | 1 | 2 | *a moneylender demands a pound of flesh* |
+| semantic | **MISS** | **1** | *a prince meets his father's ghost* |
+| semantic | 5 | 2 | *a shipwrecked woman disguises herself as a man* |
+| semantic | **MISS** | **1** | *the two brothers argue about the inheritance* |
+| semantic | MISS | MISS | *two young lovers meet at a feast* |
+
+BM25 misses three semantic queries outright; dense answers two of them at rank
+1. Dense misses two lexical queries outright; BM25 answers both at rank 1. Only
+one query defeats both.
+
+**Latency is the trade.** Dense costs ~283ms at p50 against BM25's ~20ms,
+almost entirely the Bedrock round trip to embed the query — the vector search
+itself is sub-millisecond. A production system would cache query embeddings or
+host the model closer.
+
+### Design notes for step 5
+
+**Documents and queries are embedded differently, and it matters more than it
+looks.** Cohere v3/v4 embeddings are *asymmetric*: a passage goes in with
+`search_document`, a query with `search_query`. Using one type for both still
+returns perfectly good-looking vectors and still retrieves plausible results —
+it is just measurably worse, and nothing anywhere reports it. The two paths are
+separate methods and the input types come from config, so no call site can get
+it wrong.
+
+**embed-v4, not embed-english-v3 — forced by a hard limit.** Bedrock's v3
+endpoint rejects any single text over **2048 characters**, and scene chunks run
+to ~3,500. The alternatives were truncating a third of the corpus or
+re-chunking smaller, and re-chunking changes every chunk id, which would orphan
+the golden set. v4 takes the full chunk. There is now a configurable per-text
+ceiling so `--dry-run` catches this class of failure locally rather than
+mid-run, after earlier batches have been paid for.
+
+**Embedding is opt-in and previewable.** `index` builds BM25; only
+`index --dense` spends anything, and `--dense --dry-run` reports the chunk
+count, estimated tokens and longest chunk without making a call.
+
+**Throttling is expected, not exceptional.** Bedrock throttles Cohere embed on
+burst — roughly a third of batches in practice. Retries use exponential backoff
+with *full jitter*; without jitter, concurrent batches retry in lockstep and
+re-throttle each other. Non-retryable errors (access denied, bad model id) fail
+immediately rather than after six pointless backoffs.
+
+**A short or wrong-shaped response is an error.** Silently accepting fewer
+vectors than texts would misalign every vector after it with the wrong chunk —
+a corruption that produces entirely normal-looking results.
+
+**The vector index refuses to be used half-built.** See below; this was a real
+bug, found by an actual interruption.
+
+**Filtering over-fetches rather than pushing a predicate into LanceDB.** The
+filter semantics live in one place and are therefore identical for both arms;
+expressing them a second time in LanceDB's query language risks the two drifting
+and quietly making the comparison unfair. At 2,067 chunks the over-fetch is a
+full scan and costs milliseconds — at real scale the predicate would need
+pushing down, and would then need testing on both paths.
+
+## Testing
+
+`uv run pytest`. The suite makes **no network calls**: the S3 path is exercised
+with an injected stub client, and Bedrock will be mocked the same way. Coverage
+so far is the cache, the cleaning pipeline, both sources, the container splitter,
+the export and its manifest, the parser, the chunker, the analysis chain, the
+chunk record, the BM25 index, metadata filters, retrieval, the metrics, the
+golden set, the harness, the report, config resolution, ingestion failure
+handling, and the CLI's exit codes and JSON output — **446 tests, 95% line
+coverage**.
+
+`tests/test_corpus_integration.py` additionally runs the real corpus end to end:
+no table-of-contents entry goes missing, plays and poems classify correctly,
+every play parses to five acts, every chunk is a verbatim non-overlapping slice,
+and *"the quality of mercy"* and *"To be, or not to be"* each land in exactly
+one chunk of the right play — the two queries from the brief, checked before the
+eval depends on them. It also carries named regression tests for the three
+parser bugs found during step 2. Skips itself if `Source/` is absent.

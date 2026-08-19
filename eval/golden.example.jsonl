@@ -1,0 +1,13 @@
+{"query": "the line about the quality of mercy", "query_type": "lexical", "relevant_chunk_ids": ["the-merchant-of-venice-s0017-p03"], "note": "Portia's speech at the trial."}
+{"query": "to be or not to be that is the question", "query_type": "lexical", "relevant_chunk_ids": ["the-tragedy-of-hamlet-prince-of-denmark-s0007-p01"], "note": "The soliloquy itself, not the surrounding scene."}
+{"query": "a horse a horse my kingdom for a horse", "query_type": "lexical", "relevant_chunk_ids": ["king-richard-the-third-s0023-p00"], "note": "Bosworth Field."}
+{"query": "friends romans countrymen lend me your ears", "query_type": "lexical", "relevant_chunk_ids": ["the-tragedy-of-julius-caesar-s0008-p01"], "note": "Antony's funeral oration."}
+{"query": "if music be the food of love play on", "query_type": "lexical", "relevant_chunk_ids": ["twelfth-night-or-what-you-will-s0000-p00"], "note": "Orsino's opening line."}
+{"query": "tomorrow and tomorrow and tomorrow creeps in this petty pace", "query_type": "lexical", "relevant_chunk_ids": ["the-tragedy-of-macbeth-s0024-p00"], "note": "After Lady Macbeth's death."}
+{"query": "out damned spot out i say", "query_type": "lexical", "relevant_chunk_ids": ["the-tragedy-of-macbeth-s0020-p00"], "note": "The sleepwalking scene."}
+{"query": "the scene where the two brothers argue about the inheritance", "query_type": "semantic", "relevant_chunk_ids": ["as-you-like-it-s0000-p00", "as-you-like-it-s0000-p01"], "note": "Orlando and Oliver on their father's will. The quarrel spans two parts of the scene."}
+{"query": "a king divides his kingdom between his daughters and asks which loves him most", "query_type": "semantic", "relevant_chunk_ids": ["the-tragedy-of-king-lear-s0000-p00"], "note": "The love test that opens the play."}
+{"query": "a moneylender demands a pound of flesh as security for a loan", "query_type": "semantic", "relevant_chunk_ids": ["the-merchant-of-venice-s0002-p02"], "note": "Where the bond is actually made, not the later trial."}
+{"query": "two young lovers meet at a feast and fall in love before learning each other's names", "query_type": "semantic", "relevant_chunk_ids": ["the-tragedy-of-romeo-and-juliet-s0004-p02"], "note": "The Capulet ball."}
+{"query": "a shipwrecked woman decides to disguise herself as a man to serve a duke", "query_type": "semantic", "relevant_chunk_ids": ["twelfth-night-or-what-you-will-s0001-p00"], "note": "Viola on the coast of Illyria."}
+{"query": "a prince meets his father's ghost who tells him he was murdered", "query_type": "semantic", "relevant_chunk_ids": ["the-tragedy-of-hamlet-prince-of-denmark-s0004-p00", "the-tragedy-of-hamlet-prince-of-denmark-s0004-p01"], "note": "The revelation spans two parts of the scene."}

@@ -1,0 +1,32 @@
+# Secrets -- never commit
+.env
+.env.*
+!.env.example
+
+# Local state
+# NOTE: Source/ is deliberately NOT ignored -- the corpus is committed so the
+# repo clones with something to run against.
+.cache/
+.index/
+eval/results/
+# Golden sets are committed; they are the deliverable's ground truth.
+!eval/*.jsonl
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+# uv.lock IS committed: this is an application, not a library, so the exact
+# resolved dependency set is part of the deliverable.
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
