@@ -59,9 +59,7 @@ def make_runtime_client(aws: AWSConfig) -> BedrockRuntimeClient:
     """
     import boto3
 
-    session = boto3.Session(
-        profile_name=aws.profile, region_name=aws.resolved_bedrock_region
-    )
+    session = boto3.Session(profile_name=aws.profile, region_name=aws.resolved_bedrock_region)
     return session.client("bedrock-runtime")
 
 
@@ -99,9 +97,7 @@ def invoke_with_retry(
                 msg = f"Bedrock rejected the request ({code}): {exc}"
                 raise BedrockError(msg) from exc
             last_error = exc
-            _sleep_before_retry(
-                attempt, code, base_backoff_seconds, max_backoff_seconds
-            )
+            _sleep_before_retry(attempt, code, base_backoff_seconds, max_backoff_seconds)
 
         except BotoCoreError as exc:
             # Connection-level problems are worth retrying; a genuinely bad
@@ -115,13 +111,9 @@ def invoke_with_retry(
     raise BedrockError(msg) from last_error
 
 
-def _sleep_before_retry(
-    attempt: int, reason: str, base_seconds: float, max_seconds: float
-) -> None:
+def _sleep_before_retry(attempt: int, reason: str, base_seconds: float, max_seconds: float) -> None:
     """Exponential backoff with full jitter. See the module docstring."""
     ceiling = min(base_seconds * (2 ** (attempt - 1)), max_seconds)
     delay = random.uniform(0.0, ceiling)
-    log.warning(
-        "bedrock.retrying", attempt=attempt, reason=reason, sleep_seconds=round(delay, 3)
-    )
+    log.warning("bedrock.retrying", attempt=attempt, reason=reason, sleep_seconds=round(delay, 3))
     time.sleep(delay)

@@ -193,9 +193,7 @@ class TestSingleWorkTitleRecovery:
 
     def test_exported_work_recovers_its_real_title(self) -> None:
         text = make_play("THE TRAGEDY OF HAMLET, PRINCE OF DENMARK")
-        report = split_container(
-            text, fallback_title="07-the-tragedy-of-hamlet-prince-of-denmark"
-        )
+        report = split_container(text, fallback_title="07-the-tragedy-of-hamlet-prince-of-denmark")
         assert report.works[0].title == "THE TRAGEDY OF HAMLET, PRINCE OF DENMARK"
 
     def test_falls_back_to_the_filename_when_there_is_no_heading(self) -> None:
@@ -257,7 +255,8 @@ class TestHeadingVersusLineMatching:
 
         for work in report.works:
             stray = [
-                i for i, line in enumerate(work.text.splitlines())
+                i
+                for i, line in enumerate(work.text.splitlines())
                 if line.strip() == "Contents" and i > 2
             ]
             assert stray == [], f"{work.title} contains a stray Contents block"

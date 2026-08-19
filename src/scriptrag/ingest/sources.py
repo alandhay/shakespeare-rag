@@ -47,9 +47,7 @@ class DocumentSource(Protocol):
 class LocalDirectorySource:
     """Reads a directory tree. Keys are POSIX-style paths relative to the root."""
 
-    def __init__(
-        self, root: Path, suffixes: tuple[str, ...], *, recursive: bool = True
-    ) -> None:
+    def __init__(self, root: Path, suffixes: tuple[str, ...], *, recursive: bool = True) -> None:
         self._root = root
         self._suffixes = tuple(s.lower() for s in suffixes)
         self._recursive = recursive
@@ -100,9 +98,7 @@ class S3Source:
         if self._client is None:
             import boto3  # imported here to keep module import free of AWS setup
 
-            session = boto3.Session(
-                profile_name=self._aws.profile, region_name=self._aws.region
-            )
+            session = boto3.Session(profile_name=self._aws.profile, region_name=self._aws.region)
             self._client = session.client("s3")
         return self._client
 

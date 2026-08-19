@@ -46,9 +46,7 @@ class TestWorkFilename:
         assert work_filename(doc(ordinal=41)).startswith("41-")
 
     def test_title_is_slugified(self) -> None:
-        assert work_filename(doc(ordinal=7)) == (
-            "07-the-tragedy-of-hamlet-prince-of-denmark.txt"
-        )
+        assert work_filename(doc(ordinal=7)) == ("07-the-tragedy-of-hamlet-prince-of-denmark.txt")
 
     def test_curly_apostrophes_survive_slugging(self) -> None:
         name = work_filename(doc(ordinal=1, title="ALL’S WELL THAT ENDS WELL"))
@@ -114,9 +112,7 @@ class TestManifest:
     def _manifest(self, tmp_path: Path) -> dict[str, Any]:
         docs = [doc(ordinal=0), doc(ordinal=1, title="VENUS AND ADONIS", kind="poem")]
         export_works(docs, tmp_path, ingest_config=INGEST_CONFIG)
-        loaded: dict[str, Any] = json.loads(
-            (tmp_path / MANIFEST_NAME).read_text(encoding="utf-8")
-        )
+        loaded: dict[str, Any] = json.loads((tmp_path / MANIFEST_NAME).read_text(encoding="utf-8"))
         return loaded
 
     def test_records_every_work(self, tmp_path: Path) -> None:

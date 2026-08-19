@@ -40,11 +40,7 @@ def _row(label: str, aggregate: Aggregate, names: list[str]) -> str:
 def render_markdown(run: EvalRun, k_values: tuple[int, ...], ndcg_k: int) -> str:
     """Render the comparison table and the notable per-query failures."""
     names = metric_names(k_values, ndcg_k)
-    header = (
-        "| configuration | n | "
-        + " | ".join(names)
-        + " | p50 ms | p95 ms |"
-    )
+    header = "| configuration | n | " + " | ".join(names) + " | p50 ms | p95 ms |"
     divider = "|" + "---|" * (len(names) + 4)
 
     lines: list[str] = [

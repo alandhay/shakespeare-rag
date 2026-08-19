@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any
 
 import typer
 from rich.console import Console
@@ -44,13 +44,14 @@ from scriptrag.ingest import DocumentCache, IngestService, SourceError, export_w
 from scriptrag.logging import configure_logging
 from scriptrag.models import Chunk, ChunkReport, IngestReport
 from scriptrag.retrieve import (
-    BM25Retriever,
     FilterError,
     RerankError,
     Result,
+    Retriever,
     UnknownRetrieverError,
     available_retrievers,
     build_retrievers,
+    reciprocal_rank_fusion,
 )
 
 golden_app = typer.Typer(
@@ -93,9 +94,7 @@ def ingest(
     no_cache: Annotated[
         bool, typer.Option("--no-cache", help="Disable the cache entirely for this run.")
     ] = False,
-    show: Annotated[
-        int, typer.Option("--show", help="List the first N ingested documents.")
-    ] = 20,
+    show: Annotated[int, typer.Option("--show", help="List the first N ingested documents.")] = 20,
     as_json: Annotated[
         bool, typer.Option("--json", help="Emit the report as JSON instead of tables.")
     ] = False,
@@ -218,18 +217,14 @@ def search(
     ] = None,
     act: Annotated[str | None, typer.Option("--act", help='e.g. "IV" or "ACT IV".')] = None,
     scene: Annotated[str | None, typer.Option("--scene", help='e.g. "I" or "SCENE I".')] = None,
-    work_kind: Annotated[
-        str | None, typer.Option("--work-kind", help='"play" or "poem".')
-    ] = None,
+    work_kind: Annotated[str | None, typer.Option("--work-kind", help='"play" or "poem".')] = None,
     using: Annotated[
         str, typer.Option("--using", "-u", help="Retrieval configuration to use.")
     ] = "bm25",
     full: Annotated[
         bool, typer.Option("--full", help="Print each chunk in full, not an extract.")
     ] = False,
-    as_json: Annotated[
-        bool, typer.Option("--json", help="Emit results as JSON.")
-    ] = False,
+    as_json: Annotated[bool, typer.Option("--json", help="Emit results as JSON.")] = False,
 ) -> None:
     """Search the corpus with one retrieval configuration."""
     config = _bootstrap()
@@ -314,9 +309,7 @@ def export_works_command(
         console.print(f"[bold red]Nothing to export:[/] no works found in {input_dir}")
         raise typer.Exit(code=1)
 
-    result = export_works(
-        report.documents, out_dir, ingest_config=export_config.ingest
-    )
+    result = export_works(report.documents, out_dir, ingest_config=export_config.ingest)
 
     summary = Table(title="Export summary", show_header=False, title_justify="left")
     summary.add_column("metric", style="bold")
@@ -483,8 +476,10 @@ def _render_chunk_report(
         "  by kind",
         ", ".join(f"{k}={v}" for k, v in sorted(report.by_kind().items())) or "-",
     )
-    summary.add_row("acts / scenes", f"{sum(w.n_acts for w in report.parsed):,} / "
-                                     f"{sum(w.n_scenes for w in report.parsed):,}")
+    summary.add_row(
+        "acts / scenes",
+        f"{sum(w.n_acts for w in report.parsed):,} / {sum(w.n_scenes for w in report.parsed):,}",
+    )
     summary.add_row("speeches", f"{sum(w.n_speeches for w in report.parsed):,}")
     summary.add_row("distinct speakers", f"{sum(w.n_speakers for w in report.parsed):,}")
     summary.add_row("scenes split", f"{sum(w.n_split_scenes for w in report.parsed):,}")
@@ -544,8 +539,10 @@ def _render_samples(report: ChunkReport, samples: int) -> None:
     step = max(1, len(report.chunks) // samples)
     chosen = report.chunks[::step][:samples]
 
-    console.print(f"\n[bold]{len(chosen)} sample chunks[/] (every {step:,}th of "
-                  f"{report.n_chunks:,}, spread across the corpus)\n")
+    console.print(
+        f"\n[bold]{len(chosen)} sample chunks[/] (every {step:,}th of "
+        f"{report.n_chunks:,}, spread across the corpus)\n"
+    )
     for chunk in chosen:
         header = " | ".join(
             part
@@ -637,13 +634,11 @@ def _result_as_dict(result: Result) -> dict[str, object]:
 
 
 def _render_results(query: str, retriever: str, results: list[Result], *, full: bool) -> None:
-    console.print(f'\n[bold]{len(results)} result(s)[/] for [cyan]{query!r}[/] via {retriever}\n')
+    console.print(f"\n[bold]{len(results)} result(s)[/] for [cyan]{query!r}[/] via {retriever}\n")
     for result in results:
         chunk = result.chunk
         header = " | ".join(
-            part
-            for part in (chunk.play, chunk.act, chunk.scene, chunk.location)
-            if part
+            part for part in (chunk.play, chunk.act, chunk.scene, chunk.location) if part
         )
         console.print(f"[bold cyan]{result.rank}. {header}[/]")
         meta = f"  score={result.score:.3f}  {chunk.chunk_id}  tokens~{chunk.token_estimate}"
@@ -681,6 +676,14 @@ def golden_add(
     query_type: Annotated[
         QueryType, typer.Option("--type", "-t", help="semantic or lexical.")
     ] = QueryType.SEMANTIC,
+    using: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--using",
+            "-u",
+            help="Configurations to draw candidates from. Repeatable. Default: all built.",
+        ),
+    ] = None,
     relevant: Annotated[
         str | None,
         typer.Option(
@@ -700,10 +703,15 @@ def golden_add(
 ) -> None:
     """Search, show candidates, and append the ones you mark to the golden set.
 
-    Candidates come from BM25, which is a limitation worth knowing: labelling
-    only what one retriever surfaces biases the golden set towards it. Widen
-    --show, and once dense retrieval exists, label the same query again from
-    its candidates too.
+    Candidates are drawn from **every built configuration** by default and
+    merged by reciprocal rank fusion, because labelling only what one retriever
+    surfaces biases the golden set towards it -- and the bias is not symmetric:
+    label a semantic query from BM25's candidates alone and the right answer
+    may simply never appear, so it never gets marked relevant, and every
+    configuration then looks worse than it is on that query.
+
+    Each candidate shows which configurations found it, so a chunk only one arm
+    surfaced is visible as such rather than looking like consensus.
     """
     config = _bootstrap()
     path = golden_path or config.eval.golden_path
@@ -711,16 +719,32 @@ def golden_add(
     filters = {"play": play} if play else None
 
     try:
-        retriever = BM25Retriever.from_config(config)
-        results = retriever.search(query, k=limit, filters=filters)
-    except (IndexNotBuiltError, IndexStaleError) as exc:
-        console.print(f"[bold red]Index error:[/] {exc}")
+        if using:
+            arms = build_retrievers(config, using)
+            unavailable: dict[str, str] = {}
+        else:
+            arms, unavailable = available_retrievers(config)
+    except (UnknownRetrieverError, IndexNotBuiltError, IndexStaleError) as exc:
+        console.print(f"[bold red]Error:[/] {exc}")
+        raise typer.Exit(code=2) from exc
+
+    if not arms:
+        console.print("[bold red]No retrieval configuration is built.[/] Run `scriptrag index`.")
+        raise typer.Exit(code=2)
+    for name, reason in unavailable.items():
+        console.print(f"[dim]not drawing from {name}: {reason}[/]")
+
+    try:
+        results = _merged_candidates(arms, query, limit, filters, config)
+    except (RerankError, EmbeddingError, VectorStoreError) as exc:
+        console.print(f"[bold red]Bedrock error:[/] {exc}")
         raise typer.Exit(code=2) from exc
 
     if not results:
         console.print(f"[yellow]No candidates for[/] {query!r} - nothing to label.")
         raise typer.Exit(code=1)
 
+    console.print(f"[dim]candidates from: {', '.join(sorted(arms))}[/]")
     _render_candidates(query, results)
 
     raw = relevant
@@ -749,6 +773,40 @@ def golden_add(
         f"[green]Added[/] {entry.query_id} "
         f"({entry.query_type.value}, {len(entry.relevant_chunk_ids)} relevant) to {path}"
     )
+
+
+def _merged_candidates(
+    arms: dict[str, Retriever],
+    query: str,
+    limit: int,
+    filters: dict[str, Any] | None,
+    config: Config,
+) -> list[Result]:
+    """Candidates from every arm, merged by RRF and renumbered.
+
+    Reuses the same fusion the hybrid retriever uses, so the ordering a person
+    labels against is the same ordering the system would produce -- rather than
+    a second, subtly different merge invented for the builder.
+    """
+    if len(arms) == 1:
+        return next(iter(arms.values())).search(query, k=limit, filters=filters)
+
+    # Each arm is asked for the full page: a chunk only one arm finds should
+    # still be labellable, which is the entire point of merging.
+    per_arm = {name: arm.search(query, k=limit, filters=filters) for name, arm in arms.items()}
+    by_id = {r.chunk_id: r for results in per_arm.values() for r in results}
+
+    fused = reciprocal_rank_fusion(per_arm, k=config.retrieval.rrf_k)
+    return [
+        Result(
+            chunk=by_id[item.chunk_id].chunk,
+            score=item.score,
+            rank=rank,
+            retriever="+".join(sorted(arms)),
+            component_ranks=item.component_ranks,
+        )
+        for rank, item in enumerate(fused[:limit], start=1)
+    ]
 
 
 @golden_app.command("list")
@@ -875,9 +933,7 @@ def run_eval(
         golden_path=str(path),
     )
     run = harness.run()
-    run_dir = write_run(
-        run, results_dir, k_values=config.eval.k_values, ndcg_k=config.eval.ndcg_k
-    )
+    run_dir = write_run(run, results_dir, k_values=config.eval.k_values, ndcg_k=config.eval.ndcg_k)
 
     _render_eval(run, config)
     console.print(f"\nWritten to [bold]{run_dir}[/]")
@@ -891,14 +947,17 @@ def _render_candidates(query: str, results: list[Result]) -> None:
             part for part in (chunk.play, chunk.act, chunk.scene, chunk.location) if part
         )
         console.print(f"[bold cyan]{result.rank:>3}.[/] {header}")
-        console.print(f"[dim]     {chunk.chunk_id}  score={result.score:.2f}[/]")
+        # Which arms found this, and where. A chunk only one arm surfaced looks
+        # identical to consensus without it.
+        found_by = (
+            "  ".join(f"{name}#{rank}" for name, rank in result.component_ranks) or result.retriever
+        )
+        console.print(f"[dim]     {chunk.chunk_id}  score={result.score:.3f}  {found_by}[/]")
         console.print("     " + _extract(chunk.text, 220).replace("\n", "\n     "))
         console.print()
 
 
-def _aggregate_table(
-    run: EvalRun, names: list[str], title: str, query_type: str | None
-) -> Table:
+def _aggregate_table(run: EvalRun, names: list[str], title: str, query_type: str | None) -> Table:
     table = Table(title=title, title_justify="left")
     table.add_column("configuration", style="bold")
     table.add_column("n", justify="right")
@@ -925,6 +984,4 @@ def _render_eval(run: EvalRun, config: Config) -> None:
     names = metric_names(config.eval.k_values, config.eval.ndcg_k)
     console.print(_aggregate_table(run, names, "Overall", None))
     for query_type in sorted({t for r in run.results for t in r.by_type}):
-        console.print(
-            _aggregate_table(run, names, f"{query_type.title()} queries", query_type)
-        )
+        console.print(_aggregate_table(run, names, f"{query_type.title()} queries", query_type))

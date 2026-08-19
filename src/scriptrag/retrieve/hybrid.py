@@ -102,9 +102,7 @@ class HybridRetriever:
             for name, results in per_arm.items():
                 span[f"n_{name}"] = len(results)
 
-            fused = reciprocal_rank_fusion(
-                per_arm, k=self._rrf_k, weights=self._weights
-            )
+            fused = reciprocal_rank_fusion(per_arm, k=self._rrf_k, weights=self._weights)
 
             fused_results: list[Result] = []
             for rank, item in enumerate(fused[:k], start=1):

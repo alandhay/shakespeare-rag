@@ -37,9 +37,7 @@ def tiny_text() -> str:
     return (FIXTURES / "tiny_play.txt").read_text(encoding="utf-8")
 
 
-def chunk_all(
-    text: str, config: ChunkingConfig, **kwargs: str
-) -> tuple[RawDocument, ChunkReport]:
+def chunk_all(text: str, config: ChunkingConfig, **kwargs: str) -> tuple[RawDocument, ChunkReport]:
     doc = document(text, **kwargs)
     report = Chunker(config).run([doc])
     return doc, report
@@ -153,6 +151,7 @@ class TestSplittingLongScenes:
         Only the tail can be short -- interior groups are filled to the budget
         -- so the fold happens once per scene, removing exactly one part.
         """
+
         def part_counts(min_tokens: int) -> dict[tuple[str | None, str | None], int]:
             config = ChunkingConfig(max_tokens=12, min_tokens=min_tokens, chars_per_token=4.0)
             _, report = chunk_all(tiny_text, config)

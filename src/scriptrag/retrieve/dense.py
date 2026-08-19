@@ -46,9 +46,7 @@ class DenseRetriever:
 
     name = "dense"
 
-    def __init__(
-        self, embedder: Embedder, store: VectorStore, chunks: list[Chunk]
-    ) -> None:
+    def __init__(self, embedder: Embedder, store: VectorStore, chunks: list[Chunk]) -> None:
         self._embedder = embedder
         self._store = store
         self._chunks = {chunk.chunk_id: chunk for chunk in chunks}
@@ -65,10 +63,7 @@ class DenseRetriever:
 
         dense_meta = read_dense_meta(config.index.dir / config.index.dense_meta_filename)
         if dense_meta is None:
-            msg = (
-                f"no vector index in {config.index.dir}; "
-                f"run `scriptrag index --dense` first"
-            )
+            msg = f"no vector index in {config.index.dir}; run `scriptrag index --dense` first"
             raise VectorStoreError(msg)
         if not dense_meta.matches(
             fingerprint=meta.fingerprint,

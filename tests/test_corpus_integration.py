@@ -127,9 +127,7 @@ class TestExportedWorks:
     def test_no_container_splitting_is_needed(self, works_report: IngestReport) -> None:
         assert works_report.containers_split == 0
 
-    def test_titles_come_from_the_text_not_the_filename(
-        self, works_report: IngestReport
-    ) -> None:
+    def test_titles_come_from_the_text_not_the_filename(self, works_report: IngestReport) -> None:
         """A filename-derived title would poison the `play` metadata of every chunk."""
         titles = {d.title for d in works_report.documents}
         assert "THE TRAGEDY OF HAMLET, PRINCE OF DENMARK" in titles
@@ -143,16 +141,10 @@ class TestExportedWorks:
 class TestRoundTrip:
     """The exported files must be a faithful record, not a drifting copy."""
 
-    def test_same_works_either_way(
-        self, report: IngestReport, works_report: IngestReport
-    ) -> None:
-        assert {d.title for d in report.documents} == {
-            d.title for d in works_report.documents
-        }
+    def test_same_works_either_way(self, report: IngestReport, works_report: IngestReport) -> None:
+        assert {d.title for d in report.documents} == {d.title for d in works_report.documents}
 
-    def test_text_is_byte_identical(
-        self, report: IngestReport, works_report: IngestReport
-    ) -> None:
+    def test_text_is_byte_identical(self, report: IngestReport, works_report: IngestReport) -> None:
         from_container = {d.title: d.text_sha256 for d in report.documents}
         from_files = {d.title: d.text_sha256 for d in works_report.documents}
         assert from_container == from_files

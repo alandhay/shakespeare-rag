@@ -84,9 +84,7 @@ def denied() -> ClientError:
     )
 
 
-def embedder_with(
-    client: FakeBedrockClient, **overrides: Any
-) -> BedrockCohereEmbedder:
+def embedder_with(client: FakeBedrockClient, **overrides: Any) -> BedrockCohereEmbedder:
     config = IndexConfig(
         embed_dimensions=DIMS,
         embed_batch_size=overrides.pop("batch_size", 2),
@@ -243,9 +241,7 @@ class TestEmbedderRetries:
         with pytest.raises(EmbeddingError, match="after 3 attempts"):
             embedder_with(client, retries=3).embed_documents(["a"])
 
-    def test_a_non_retryable_error_fails_immediately(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_a_non_retryable_error_fails_immediately(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """Access denied will fail identically six backoffs later."""
         monkeypatch.setattr("time.sleep", lambda _: None)
         client = FakeBedrockClient(errors=[denied()])
@@ -255,9 +251,7 @@ class TestEmbedderRetries:
 
     def test_connection_errors_are_retried(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr("time.sleep", lambda _: None)
-        client = FakeBedrockClient(
-            errors=[EndpointConnectionError(endpoint_url="https://bedrock")]
-        )
+        client = FakeBedrockClient(errors=[EndpointConnectionError(endpoint_url="https://bedrock")])
         assert len(embedder_with(client, retries=3).embed_documents(["a"])) == 1
 
     def test_backoff_is_jittered_and_bounded(self, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -505,10 +499,7 @@ class TestDenseRetriever:
         store = InMemoryVectorStore()
         store.upsert([VectorRecord("ghost", embedder.embed_documents(["ghost"])[0])])
         store.upsert(
-            [
-                VectorRecord(c.chunk_id, embedder.embed_documents([c.text])[0])
-                for c in chunks
-            ]
+            [VectorRecord(c.chunk_id, embedder.embed_documents([c.text])[0]) for c in chunks]
         )
         results = DenseRetriever(embedder, store, chunks).search("mercy", k=5)
         assert "ghost" not in {r.chunk_id for r in results}
@@ -643,9 +634,7 @@ class TestDenseIndexing:
         embedder, store = FakeEmbedder(), InMemoryVectorStore()
         IndexService(dense_config).build(dense=True, embedder=embedder, store=store)
 
-        meta = read_dense_meta(
-            dense_config.index.dir / dense_config.index.dense_meta_filename
-        )
+        meta = read_dense_meta(dense_config.index.dir / dense_config.index.dense_meta_filename)
         assert meta is not None
         assert meta.model_id == "fake-model"
         assert meta.dimensions == DIMS
@@ -698,17 +687,13 @@ class TestInterruptedEmbedding:
     def test_the_index_is_claimed_before_any_spending(self, dense_config: Config) -> None:
         """The marker that makes the next run resume rather than start over."""
         self._interrupt(dense_config)
-        meta = read_dense_meta(
-            dense_config.index.dir / dense_config.index.dense_meta_filename
-        )
+        meta = read_dense_meta(dense_config.index.dir / dense_config.index.dense_meta_filename)
         assert meta is not None
         assert meta.model_id == "fake-model"
 
     def test_an_interrupted_index_is_marked_incomplete(self, dense_config: Config) -> None:
         self._interrupt(dense_config)
-        meta = read_dense_meta(
-            dense_config.index.dir / dense_config.index.dense_meta_filename
-        )
+        meta = read_dense_meta(dense_config.index.dir / dense_config.index.dense_meta_filename)
         assert meta is not None
         assert meta.complete is False
         assert meta.expected_vectors > 0
@@ -720,9 +705,7 @@ class TestInterruptedEmbedding:
         assert already > 0
 
         healthy = FakeEmbedder()
-        result = IndexService(dense_config).build(
-            dense=True, embedder=healthy, store=store
-        )
+        result = IndexService(dense_config).build(dense=True, embedder=healthy, store=store)
 
         assert result.dense is not None
         assert result.dense.already_embedded == already
@@ -733,19 +716,13 @@ class TestInterruptedEmbedding:
         _, store = self._interrupt(dense_config)
         survivors = set(store.chunk_ids())
 
-        IndexService(dense_config).build(
-            dense=True, embedder=FakeEmbedder(), store=store
-        )
+        IndexService(dense_config).build(dense=True, embedder=FakeEmbedder(), store=store)
         assert survivors <= store.chunk_ids()
 
     def test_a_finished_resume_marks_the_index_complete(self, dense_config: Config) -> None:
         _, store = self._interrupt(dense_config)
-        IndexService(dense_config).build(
-            dense=True, embedder=FakeEmbedder(), store=store
-        )
-        meta = read_dense_meta(
-            dense_config.index.dir / dense_config.index.dense_meta_filename
-        )
+        IndexService(dense_config).build(dense=True, embedder=FakeEmbedder(), store=store)
+        meta = read_dense_meta(dense_config.index.dir / dense_config.index.dense_meta_filename)
         assert meta is not None
         assert meta.complete is True
         assert meta.n_vectors == meta.expected_vectors
@@ -828,9 +805,7 @@ class TestPerTextLengthGuard:
     --dry-run catches it for free.
     """
 
-    def test_an_over_long_chunk_is_caught_before_spending(
-        self, dense_config: Config
-    ) -> None:
+    def test_an_over_long_chunk_is_caught_before_spending(self, dense_config: Config) -> None:
         dense_config.index.embed_max_chars_per_text = 50
         embedder, store = FakeEmbedder(), InMemoryVectorStore()
 
@@ -841,9 +816,7 @@ class TestPerTextLengthGuard:
     def test_the_check_is_off_by_default(self, dense_config: Config) -> None:
         assert dense_config.index.embed_max_chars_per_text == 0
         embedder, store = FakeEmbedder(), InMemoryVectorStore()
-        result = IndexService(dense_config).build(
-            dense=True, embedder=embedder, store=store
-        )
+        result = IndexService(dense_config).build(dense=True, embedder=embedder, store=store)
         assert result.dense is not None
         assert result.dense.embedded > 0
 

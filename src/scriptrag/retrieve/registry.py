@@ -67,9 +67,7 @@ def build_retrievers(config: Config, names: list[str] | None = None) -> dict[str
                 known = ", ".join(n for n in _BUILDERS if n != "reranked")
                 msg = f"cannot rerank {arm!r}; wrappable configurations: {known}"
                 raise UnknownRetrieverError(msg)
-            retrievers[key] = RerankedRetriever.from_config(
-                config, inner(config), name=key
-            )
+            retrievers[key] = RerankedRetriever.from_config(config, inner(config), name=key)
         elif (step := _ARRIVES_IN.get(key)) is not None:
             msg = f"retrieval configuration {key!r} is not built yet; it arrives in step {step}"
             raise UnknownRetrieverError(msg)

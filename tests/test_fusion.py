@@ -116,6 +116,7 @@ class TestReciprocalRankFusion:
             "bm25": results("bm25", ["solo", *[f"f{i}" for i in range(8)], "shared"]),
             "dense": results("dense", [*[f"g{i}" for i in range(9)], "shared"]),
         }
+
         def scores(k: float) -> dict[str, float]:
             return {f.chunk_id: f.score for f in reciprocal_rank_fusion(lists, k=k)}
 
@@ -204,9 +205,7 @@ class TestHybridRetriever:
             "bm25": ScriptedArm("bm25", ["a", "b", "c"], chunks),
             "dense": ScriptedArm("dense", ["solo", "a", "h"], chunks),
         }
-        hybrid = HybridRetriever(
-            dict(arms), list(chunks.values()), rrf_k=K, **kwargs
-        )
+        hybrid = HybridRetriever(dict(arms), list(chunks.values()), rrf_k=K, **kwargs)
         return hybrid, arms
 
     def test_fuses_both_arms(self) -> None:

@@ -317,7 +317,5 @@ def write_dense_meta(
         complete=complete,
     )
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(
-        json.dumps(meta.to_dict(), indent=2) + "\n", encoding="utf-8", newline="\n"
-    )
+    path.write_text(json.dumps(meta.to_dict(), indent=2) + "\n", encoding="utf-8", newline="\n")
     return meta

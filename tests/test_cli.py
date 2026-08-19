@@ -142,9 +142,7 @@ class TestExportWorksCommand:
     def test_writes_files_and_manifest(self, env: Path, tmp_path: Path) -> None:
         write_script(env, "play.txt", PLAY)
         out = tmp_path / "works"
-        result = runner.invoke(
-            app, ["export-works", "--input", str(env), "--out", str(out)]
-        )
+        result = runner.invoke(app, ["export-works", "--input", str(env), "--out", str(out)])
         assert result.exit_code == 0
         assert len(list(out.glob("*.txt"))) == 1
         assert (out / "manifest.json").is_file()
@@ -314,9 +312,7 @@ class TestSearchCommand:
         assert all(h["play"] == "ANOTHER PLAY" for h in hits)
 
     def test_act_filter(self, built: Path) -> None:
-        hits = json.loads(
-            runner.invoke(app, ["search", "liege", "--act", "I", "--json"]).stdout
-        )
+        hits = json.loads(runner.invoke(app, ["search", "liege", "--act", "I", "--json"]).stdout)
         assert hits
         assert all(h["act"] == "ACT I" for h in hits)
 
@@ -393,9 +389,7 @@ class TestGoldenCommands:
 
     def test_add_accepts_a_range(self, built: Path, tmp_path: Path) -> None:
         golden = tmp_path / "golden.jsonl"
-        runner.invoke(
-            app, ["golden", "add", "liege", "-r", "1-2", "--golden", str(golden)]
-        )
+        runner.invoke(app, ["golden", "add", "liege", "-r", "1-2", "--golden", str(golden)])
         rows = [json.loads(line) for line in golden.read_text(encoding="utf-8").splitlines()]
         assert len(rows[0]["relevant_chunk_ids"]) == 2
 
@@ -410,9 +404,7 @@ class TestGoldenCommands:
 
     def test_add_rejects_an_out_of_range_selection(self, built: Path, tmp_path: Path) -> None:
         golden = tmp_path / "golden.jsonl"
-        result = runner.invoke(
-            app, ["golden", "add", "liege", "-r", "99", "--golden", str(golden)]
-        )
+        result = runner.invoke(app, ["golden", "add", "liege", "-r", "99", "--golden", str(golden)])
         assert result.exit_code == 1
         assert "out of range" in result.stdout
 
@@ -498,9 +490,7 @@ class TestEvalCommand:
         assert provenance["index_fingerprint"]
         assert "chunking" in provenance
 
-    def test_refuses_to_run_with_a_stale_golden_id(
-        self, evaluable: Path, tmp_path: Path
-    ) -> None:
+    def test_refuses_to_run_with_a_stale_golden_id(self, evaluable: Path, tmp_path: Path) -> None:
         """Running anyway would bias every configuration downward, silently."""
         evaluable.write_text(
             json.dumps(
@@ -535,3 +525,64 @@ class TestEvalCommand:
         result = runner.invoke(app, ["eval"])
         assert result.exit_code == 2
         assert "golden add" in result.stdout
+
+
+class TestGoldenAddCandidateSources:
+    """The builder draws from every built arm, not just BM25.
+
+    Labelling a semantic query from BM25's candidates alone means the right
+    answer may never appear, so it never gets marked relevant -- and then every
+    configuration looks worse than it is on that query. The bias is not
+    symmetric, which is why this is worth its own tests.
+    """
+
+    def test_defaults_to_every_built_configuration(self, built: Path, tmp_path: Path) -> None:
+        golden = tmp_path / "golden.jsonl"
+        result = runner.invoke(app, ["golden", "add", "liege", "-r", "1", "--golden", str(golden)])
+        assert result.exit_code == 0
+        # Only BM25 is built in this fixture, so that is what it should say.
+        assert "candidates from: bm25" in result.stdout
+
+    def test_an_explicit_configuration_is_honoured(self, built: Path, tmp_path: Path) -> None:
+        golden = tmp_path / "golden.jsonl"
+        result = runner.invoke(
+            app,
+            ["golden", "add", "liege", "-u", "bm25", "-r", "1", "--golden", str(golden)],
+        )
+        assert result.exit_code == 0
+        assert json.loads(golden.read_text(encoding="utf-8"))["relevant_chunk_ids"]
+
+    def test_an_unknown_configuration_is_rejected(self, built: Path, tmp_path: Path) -> None:
+        result = runner.invoke(
+            app,
+            [
+                "golden",
+                "add",
+                "liege",
+                "-u",
+                "nonsense",
+                "-r",
+                "1",
+                "--golden",
+                str(tmp_path / "g.jsonl"),
+            ],
+        )
+        assert result.exit_code == 2
+        assert "Known: bm25" in " ".join(result.stdout.split())
+
+    def test_unavailable_configurations_are_reported_not_fatal(
+        self, built: Path, tmp_path: Path
+    ) -> None:
+        """Dense is not built in this fixture; say so and carry on with BM25."""
+        golden = tmp_path / "golden.jsonl"
+        result = runner.invoke(app, ["golden", "add", "liege", "-r", "1", "--golden", str(golden)])
+        assert result.exit_code == 0
+        assert "not drawing from dense" in result.stdout
+
+    def test_candidates_show_which_arm_found_them(self, built: Path, tmp_path: Path) -> None:
+        result = runner.invoke(
+            app,
+            ["golden", "add", "liege", "-r", "none", "--golden", str(tmp_path / "g.jsonl")],
+        )
+        # `-r none` abandons, but the candidate list is still rendered.
+        assert "bm25" in result.stdout

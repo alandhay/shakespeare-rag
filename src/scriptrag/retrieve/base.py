@@ -59,8 +59,7 @@ class Retriever(Protocol):
 
     def search(
         self, query: str, k: int = 10, filters: dict[str, Any] | None = None
-    ) -> list[Result]:
-        ...
+    ) -> list[Result]: ...
 
 
 def _norm(value: str) -> str:
@@ -170,8 +169,7 @@ class ChunkFilter:
         if self.kind and _norm(self.kind) != _norm(chunk.kind):
             return False
         if self.act and (
-            chunk.act is None
-            or _strip_prefix(self.act, "ACT") != _strip_prefix(chunk.act, "ACT")
+            chunk.act is None or _strip_prefix(self.act, "ACT") != _strip_prefix(chunk.act, "ACT")
         ):
             return False
         if self.scene and (

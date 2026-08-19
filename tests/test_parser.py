@@ -143,7 +143,7 @@ class TestTurns:
         for scene in parsed_tiny.scenes:
             for turn in scene.turns:
                 if turn.is_speech:
-                    assert tiny[turn.char_start:].startswith(f"{turn.speaker}.")
+                    assert tiny[turn.char_start :].startswith(f"{turn.speaker}.")
 
     def test_stage_direction_is_not_a_speaker(self, parsed_tiny: ParsedWork) -> None:
         speakers = {t.speaker for s in parsed_tiny.scenes for t in s.turns}

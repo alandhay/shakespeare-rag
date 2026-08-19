@@ -113,6 +113,4 @@ def log_duration(
         raise
     else:
         elapsed_ms = (time.perf_counter() - start) * 1000.0
-        logger.info(
-            event, duration_ms=round(elapsed_ms, 2), outcome="ok", **fields, **extra
-        )
+        logger.info(event, duration_ms=round(elapsed_ms, 2), outcome="ok", **fields, **extra)

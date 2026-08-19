@@ -36,9 +36,7 @@ class TestMakeDocId:
         assert make_doc_id("a/hamlet.txt") != make_doc_id("b/hamlet.txt")
 
     def test_punctuation_becomes_a_slug(self) -> None:
-        assert make_doc_id("A Midsummer Night's Dream.txt").startswith(
-            "a-midsummer-night-s-dream-"
-        )
+        assert make_doc_id("A Midsummer Night's Dream.txt").startswith("a-midsummer-night-s-dream-")
 
 
 class TestIngestServiceHappyPath:

@@ -66,9 +66,7 @@ def throttle() -> ClientError:
 
 
 def denied() -> ClientError:
-    return ClientError(
-        {"Error": {"Code": "AccessDeniedException", "Message": "no"}}, "InvokeModel"
-    )
+    return ClientError({"Error": {"Code": "AccessDeniedException", "Message": "no"}}, "InvokeModel")
 
 
 def reranker_with(client: FakeRerankClient, **overrides: Any) -> BedrockCohereReranker:
@@ -96,10 +94,7 @@ class ScriptedReranker:
     def rerank(self, query: str, documents: Any) -> list[tuple[int, float]]:
         self.calls += 1
         self.last_documents = list(documents)
-        return [
-            (index, self.scores_by_text.get(text, 0.0))
-            for index, text in enumerate(documents)
-        ]
+        return [(index, self.scores_by_text.get(text, 0.0)) for index, text in enumerate(documents)]
 
 
 class ScriptedArm:
@@ -237,7 +232,11 @@ class TestRerankedRetriever:
         scores = {"text 1": 0.1, "text 2": 0.2, "text 3": 0.3, "text 4": 0.4, "text 5": 0.9}
         wrapped, _, _ = self._wrapped(scores)
         assert [r.chunk_id for r in wrapped.search("q", k=5)] == [
-            "c5", "c4", "c3", "c2", "c1",
+            "c5",
+            "c4",
+            "c3",
+            "c2",
+            "c1",
         ]
 
     def test_the_score_is_the_reranker_score(self) -> None:

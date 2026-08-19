@@ -136,9 +136,7 @@ class IndexService:
             )
             # Chunk record first: the BM25 file is only ever written once the
             # record it refers to is safely on disk.
-            meta = self._store.write(
-                chunks, chunking=self._config.chunking, indexes=["bm25"]
-            )
+            meta = self._store.write(chunks, chunking=self._config.chunking, indexes=["bm25"])
             bm25.save(self._config.index.dir / self._config.index.bm25_filename)
             span["rebuilt"] = True
 
@@ -220,8 +218,7 @@ class IndexService:
         already = store.chunk_ids()
         pending = [chunk for chunk in chunks if chunk.chunk_id not in already]
         estimated = sum(
-            estimate_tokens(chunk.text, self._config.chunking.chars_per_token)
-            for chunk in pending
+            estimate_tokens(chunk.text, self._config.chunking.chars_per_token) for chunk in pending
         )
 
         longest = max((len(chunk.text) for chunk in pending), default=0)

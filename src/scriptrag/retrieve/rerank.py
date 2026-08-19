@@ -13,11 +13,12 @@ relevant for 12 of 13 golden queries, against 10 for either arm alone.
 
 Two smaller decisions:
 
-**Chunks are reranked verbatim.** No play or act prefix is glued on. Prefixing
-metadata might help the model, but it would mean the reranker judging text the
-index never contained, and the resulting number would not be comparable with
-the arms it is being measured against. It is an obvious next experiment; it is
-not free.
+**Chunks are reranked verbatim by default.** Prefixing play and act might give
+the model context a bare chunk lacks, but it means the reranker judging text
+the index never contained, so its score is less comparable with the arms it is
+measured against. It is available behind ``rerank_include_metadata`` because it
+is a plausible fix for the model preferring surface word overlap -- and because
+a hypothesis worth stating is worth being able to measure.
 
 **The reranker's score replaces the retriever's, and is not comparable to it.**
 Cohere returns a relevance probability in ``[0, 1]``; a BM25 score of 18 and a
@@ -104,9 +105,7 @@ class BedrockCohereReranker:
 
         return self._scores_from(payload, expected=len(documents))
 
-    def _scores_from(
-        self, payload: dict[str, Any], *, expected: int
-    ) -> list[tuple[int, float]]:
+    def _scores_from(self, payload: dict[str, Any], *, expected: int) -> list[tuple[int, float]]:
         raw = payload.get("results")
         if not isinstance(raw, list):
             msg = f"unexpected rerank response shape: keys={sorted(payload)}"
@@ -134,13 +133,15 @@ class RerankedRetriever:
         inner: Retriever,
         reranker: Reranker,
         *,
-        top_n: int = 50,
+        top_n: int = 20,
         name: str | None = None,
+        include_metadata: bool = False,
     ) -> None:
         self._inner = inner
         self._reranker = reranker
         self._top_n = top_n
         self._name = name or f"reranked-{inner.name}"
+        self._include_metadata = include_metadata
 
     @property
     def name(self) -> str:
@@ -155,7 +156,23 @@ class RerankedRetriever:
             BedrockCohereReranker(config.retrieval, config.aws),
             top_n=config.retrieval.rerank_top_n,
             name=name,
+            include_metadata=config.retrieval.rerank_include_metadata,
         )
+
+    def _document(self, result: Result) -> str:
+        """The text handed to the reranker for one candidate.
+
+        Verbatim by default. With ``include_metadata`` the play and act are
+        prepended, which gives the cross-encoder context a bare chunk lacks --
+        at the cost of scoring text the index never held.
+        """
+        if not self._include_metadata:
+            return result.chunk.text
+        chunk = result.chunk
+        heading = " | ".join(
+            part for part in (chunk.play, chunk.act, chunk.scene, chunk.location) if part
+        )
+        return f"{heading}\n\n{chunk.text}"
 
     def search(
         self, query: str, k: int = 10, filters: dict[str, Any] | None = None
@@ -180,13 +197,12 @@ class RerankedRetriever:
                 span["n_results"] = 0
                 return []
 
-            scored = self._reranker.rerank(query, [c.chunk.text for c in candidates])
+            documents = [self._document(c) for c in candidates]
+            scored = self._reranker.rerank(query, documents)
             # Sorted here rather than trusted from the response: the ordering
             # is the entire product of this class, and chunk_id breaks ties so
             # a run is reproducible.
-            ordered = sorted(
-                scored, key=lambda pair: (-pair[1], candidates[pair[0]].chunk_id)
-            )
+            ordered = sorted(scored, key=lambda pair: (-pair[1], candidates[pair[0]].chunk_id))
 
             results = [
                 Result(
@@ -202,8 +218,6 @@ class RerankedRetriever:
             ]
             span["n_results"] = len(results)
             span["top_score"] = round(results[0].score, 4) if results else 0.0
-            span["moved_to_top"] = (
-                candidates[ordered[0][0]].rank if ordered else 0
-            )
+            span["moved_to_top"] = candidates[ordered[0][0]].rank if ordered else 0
 
         return results

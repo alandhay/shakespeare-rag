@@ -63,13 +63,9 @@ _HEADING = re.compile(
 #: (``HAMLET, Prince of Denmark``).
 _CUE = re.compile(r"^(?P<name>[A-Z][^a-z\n]{0,40}?)[ \t]*[.:][ \t]*$", re.MULTILINE)
 #: The same, but with the speech beginning on the cue's own line.
-_INLINE_CUE = re.compile(
-    r"^(?P<name>[A-Z][^a-z\n]{0,40}?)[ \t]*\.[ \t]+(?=\S)", re.MULTILINE
-)
+_INLINE_CUE = re.compile(r"^(?P<name>[A-Z][^a-z\n]{0,40}?)[ \t]*\.[ \t]+(?=\S)", re.MULTILINE)
 #: Markers that mean we are still inside front matter, not the play proper.
-_FRONT_MATTER = re.compile(
-    r"^(?:Contents|Dramatis Person\w*|Scene[ \t]+[IVXLC]+\.)", re.MULTILINE
-)
+_FRONT_MATTER = re.compile(r"^(?:Contents|Dramatis Person\w*|Scene[ \t]+[IVXLC]+\.)", re.MULTILINE)
 #: Entrances, used to credit non-speaking characters as present.
 _ENTRANCE = re.compile(r"^\[?(?:Re-)?[Ee]nter\b[^\n]*$", re.MULTILINE)
 
@@ -256,15 +252,15 @@ def _split_turns(text: str, start: int, end: int) -> tuple[Turn, ...]:
 def _merge_speechless(scenes: list[Scene]) -> list[Scene]:
     """Fold a section containing no speech into the one that follows it.
 
-    A section with only a stage direction in it is not independently
-    retrievable -- ``ACT II
-Flourish. Enter Chorus.`` is not an answer to any
-    question -- and leaving it standing produces near-empty chunks that only
-    dilute the index. Merging forward keeps the direction attached to the
-    speech it introduces, which is where a reader would expect to find it.
+        A section with only a stage direction in it is not independently
+        retrievable -- ``ACT II
+    Flourish. Enter Chorus.`` is not an answer to any
+        question -- and leaving it standing produces near-empty chunks that only
+        dilute the index. Merging forward keeps the direction attached to the
+        speech it introduces, which is where a reader would expect to find it.
 
-    A trailing speechless section has nothing to merge forward into, so it
-    joins its predecessor instead.
+        A trailing speechless section has nothing to merge forward into, so it
+        joins its predecessor instead.
     """
     if not scenes:
         return scenes
@@ -320,7 +316,12 @@ def parse_work(text: str, *, title: str, kind: WorkKind) -> ParsedWork:
     body = find_body(text)
     if body is None:
         return ParsedWork(
-            title, kind, (), frozenset(), 0, len(text),
+            title,
+            kind,
+            (),
+            frozenset(),
+            0,
+            len(text),
             failure="no scene containing dialogue was found",
         )
     body_start, body_end = body
@@ -332,7 +333,12 @@ def parse_work(text: str, *, title: str, kind: WorkKind) -> ParsedWork:
 
     if not any(h.group("scene") is not None for h in headings):
         return ParsedWork(
-            title, kind, (), frozenset(), body_start, body_end,
+            title,
+            kind,
+            (),
+            frozenset(),
+            body_start,
+            body_end,
             failure="body located but it contains no scene headings",
         )
 
@@ -345,11 +351,7 @@ def parse_work(text: str, *, title: str, kind: WorkKind) -> ParsedWork:
         if (act := heading.group("act")) is not None:
             current_act = " ".join(act.split())
 
-        section_end = (
-            headings[position + 1].start()
-            if position + 1 < len(headings)
-            else body_end
-        )
+        section_end = headings[position + 1].start() if position + 1 < len(headings) else body_end
         # A bare act heading with its scene directly beneath carries no content
         # of its own and must not become a chunk saying only "ACT I".
         heading_line_end = text.find("\n", heading.start())
@@ -380,7 +382,12 @@ def parse_work(text: str, *, title: str, kind: WorkKind) -> ParsedWork:
 
     if not any(scene.turns for scene in scenes):
         return ParsedWork(
-            title, kind, (), frozenset(), body_start, body_end,
+            title,
+            kind,
+            (),
+            frozenset(),
+            body_start,
+            body_end,
             failure="scenes were found but none contained dialogue",
         )
 

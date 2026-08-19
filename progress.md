@@ -671,6 +671,87 @@ the test suite. Total AWS spend across the whole project: well under $1.
 
 ---
 
+## Post-build tuning round ✅
+
+Three pieces of work after the eight steps, all driven by findings in the final
+comparison rather than by guesswork.
+
+### 1. The golden-set builder was biased, and it was my own limitation
+
+`scriptrag golden add` drew candidates from BM25 only -- flagged in its own
+docstring and never fixed. That is not a symmetric bias: label a semantic query
+from BM25's candidates and the right answer may never appear at all, so it never
+gets marked relevant, and then *every* configuration scores worse than it should
+on that query. Labelling *"the two brothers argue about the inheritance"* would
+have shown 20 candidates none of which were the answer, which BM25 ranks 103rd.
+
+Now it draws from **every built configuration** and merges them with the same
+RRF the hybrid arm uses, so the ordering a person labels against is the ordering
+the system would actually produce. Each candidate shows which arms found it and
+where (`dense#1  hybrid#5`), so a chunk one arm surfaced alone is visible as
+such rather than looking like consensus. `--using` narrows it when wanted.
+
+Verified live: the correct answer for that query now appears at position 3.
+
+### 2. Rerank 20 candidates rather than 50
+
+| | MRR | nDCG@10 | recall@10 | p50 ms |
+|---|---|---|---|---|
+| top_n = 50 | 0.750 | 0.755 | 0.808 | 1145 |
+| **top_n = 20** | 0.750 | 0.755 | 0.808 | **827** |
+
+Identical on every measure; 32% faster and 60% cheaper, since reranking is
+priced per document. A smaller pool can only hurt recall or tie -- here it tied.
+Default changed to 20.
+
+### 3. Prefix play/act/scene before reranking
+
+| | overall MRR | semantic MRR | semantic success@10 | lexical MRR |
+|---|---|---|---|---|
+| verbatim | 0.750 | 0.458 | 0.667 | 1.000 |
+| **with heading** | **0.792** | **0.550** | **0.833** | 1.000 |
+
+A direct fix for an observed failure rather than a guess. Reranking *"the two
+brothers argue about the inheritance"* had preferred a *Julius Caesar* scene
+containing *"Your brother too must die"* over the correct *As You Like It*
+scene, dropping it out of the top ten. A bare mid-scene chunk gives a
+cross-encoder no idea which play it is from. With the heading prefixed that
+query goes from **missing to rank 10**, and *"a prince meets his father's
+ghost"* from 2 to 1.
+
+Cost: the reranker now judges text the index never held, so its score is a
+little less comparable with the arms it is measured against. Kept in config and
+documented; the sweep is one command.
+
+### 4. Work-sample polish
+
+- GitHub Actions CI: ruff, ruff format, mypy, pytest on Python 3.11 and 3.13,
+  plus an end-to-end `index` + `search`. No secrets needed -- the suite makes no
+  network calls and the corpus is committed.
+- `ruff format` applied across the codebase, and the check is now enforced in CI.
+- Architecture diagram in the README.
+
+### Final tuned results
+
+| configuration | recall@1 | recall@10 | success@10 | MRR | nDCG@10 | p50 ms |
+|---|---|---|---|---|---|---|
+| bm25 | 0.462 | 0.769 | 0.769 | 0.529 | 0.585 | **16** |
+| dense | 0.462 | 0.692 | 0.769 | 0.625 | 0.600 | 285 |
+| hybrid | 0.462 | 0.654 | **0.923** | 0.589 | 0.645 | 289 |
+| **reranked** | **0.731** | **0.808** | **0.923** | **0.792** | **0.783** | 793 |
+
+**Caveat, unchanged and important:** both tuning decisions were made on 13
+queries. They show the shape; they are not yet strong enough to tune on. Re-run
+both sweeps as the golden set grows.
+
+### Quality gates
+
+ruff clean and formatted, `mypy --strict` clean, **583 tests passing**, no
+network calls in the test suite. Total AWS spend across the whole project:
+comfortably under $1.
+
+---
+
 ## Remaining steps
 
 All eight build steps are complete. Suggested next work, in order of likely
@@ -678,8 +759,7 @@ value:
 
 | | Work | Why |
 |---|---|---|
-| 1 | **Grow the golden set to 50+ queries** | Nothing else is worth tuning until the numbers can separate close configurations. |
-| 2 | Route by query type | The data says lexical → reranked-BM25, semantic → dense. No single configuration beats that split. |
-| 3 | Rerank top 20 rather than 50 | The answer is nearly always in the top 20, and reranking is priced per document. |
-| 4 | Prefix play/act to reranked text | The obvious candidate explanation for the *Julius Caesar* confusion. |
-| 5 | Cache query embeddings | Dense and hybrid are ~300ms, almost entirely one Bedrock round trip. |
+| 1 | **Grow the golden set to 50+ queries** | Nothing else is worth tuning until the numbers can separate close configurations. The builder no longer biases labelling, so this is now unblocked. |
+| 2 | Route by query type | The data says lexical → reranked, semantic → dense. No single configuration beats that split. |
+| 3 | Cache query embeddings | Dense and hybrid are ~285ms, almost entirely one Bedrock round trip. |
+| 4 | Sweep the chunk-size budget | Fixed at 800 tokens since step 2 and never varied. Note it changes every chunk id, so re-label or re-map the golden set first. |

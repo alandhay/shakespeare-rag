@@ -177,9 +177,7 @@ class Chunker:
 
         return self._merge_runt(groups, text)
 
-    def _merge_runt(
-        self, groups: list[tuple[Turn, ...]], text: str
-    ) -> list[tuple[Turn, ...]]:
+    def _merge_runt(self, groups: list[tuple[Turn, ...]], text: str) -> list[tuple[Turn, ...]]:
         """Fold a too-small trailing group back into its predecessor.
 
         Splitting on a budget routinely leaves a final fragment of one or two

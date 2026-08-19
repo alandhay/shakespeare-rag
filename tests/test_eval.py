@@ -73,9 +73,7 @@ def same_ranking(queries: list[str], ids: list[str]) -> dict[str, list[str]]:
 
 
 def golden(query: str, qtype: str, ids: list[str]) -> GoldenQuery:
-    return GoldenQuery(
-        query=query, query_type=QueryType(qtype), relevant_chunk_ids=tuple(ids)
-    )
+    return GoldenQuery(query=query, query_type=QueryType(qtype), relevant_chunk_ids=tuple(ids))
 
 
 # ------------------------------------------------------------------ golden --
@@ -124,9 +122,7 @@ class TestGoldenQueryParsing:
     def test_a_query_with_no_answer_is_rejected(self) -> None:
         """It would average a guaranteed zero into every configuration."""
         with pytest.raises(GoldenSetError, match="no relevant_chunk_ids"):
-            GoldenQuery.from_dict(
-                {"query": "q", "query_type": "lexical", "relevant_chunk_ids": []}
-            )
+            GoldenQuery.from_dict({"query": "q", "query_type": "lexical", "relevant_chunk_ids": []})
 
     def test_a_single_id_may_be_a_bare_string(self) -> None:
         entry = GoldenQuery.from_dict(
@@ -207,8 +203,10 @@ class TestGoldenFile:
 
     def test_malformed_json_names_the_line(self, tmp_path: Path) -> None:
         path = tmp_path / "golden.jsonl"
-        path.write_text('{"query": "ok", "query_type": "lexical", "relevant_chunk_ids": ["a"]}\n'
-                        "{not json\n", encoding="utf-8")
+        path.write_text(
+            '{"query": "ok", "query_type": "lexical", "relevant_chunk_ids": ["a"]}\n{not json\n',
+            encoding="utf-8",
+        )
         with pytest.raises(GoldenSetError, match="line 2"):
             load_golden(path)
 
@@ -476,17 +474,16 @@ class TestHarness:
     def test_no_configurations_is_refused(self, tmp_path: Path) -> None:
         with pytest.raises(ValueError, match="no retrieval configurations"):
             EvalHarness(
-                harness_config(tmp_path), {}, list(self.GOLDEN),
-                index_fingerprint="fp", golden_path="g",
+                harness_config(tmp_path),
+                {},
+                list(self.GOLDEN),
+                index_fingerprint="fp",
+                golden_path="g",
             )
 
     def test_two_configurations_are_scored_on_identical_terms(self, tmp_path: Path) -> None:
-        good = ScriptedRetriever(
-            "good", same_ranking(["lex one", "lex two", "sem one"], ["gold"])
-        )
-        bad = ScriptedRetriever(
-            "bad", same_ranking(["lex one", "lex two", "sem one"], ["other"])
-        )
+        good = ScriptedRetriever("good", same_ranking(["lex one", "lex two", "sem one"], ["gold"]))
+        bad = ScriptedRetriever("bad", same_ranking(["lex one", "lex two", "sem one"], ["other"]))
         run = EvalHarness(
             harness_config(tmp_path),
             {"good": good, "bad": bad},
@@ -504,7 +501,12 @@ class TestHarness:
 class TestMetricNames:
     def test_column_order_is_stable(self) -> None:
         assert metric_names((1, 5), 10) == [
-            "recall@1", "recall@5", "success@1", "success@5", "mrr", "ndcg@10",
+            "recall@1",
+            "recall@5",
+            "success@1",
+            "success@5",
+            "mrr",
+            "ndcg@10",
         ]
 
 

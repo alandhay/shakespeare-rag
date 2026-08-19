@@ -48,7 +48,13 @@ class TestTokenize:
 
     def test_punctuation_is_dropped(self) -> None:
         assert tokenize("To be, or not to be: that!") == [
-            "to", "be", "or", "not", "to", "be", "that",
+            "to",
+            "be",
+            "or",
+            "not",
+            "to",
+            "be",
+            "that",
         ]
 
     def test_empty_and_symbol_only(self) -> None:
@@ -68,8 +74,14 @@ class TestChunkRoundTrip:
 
     def test_optional_fields_default(self) -> None:
         minimal = {
-            "chunk_id": "c1", "doc_id": "d", "play": "P", "work_kind": "play",
-            "kind": "scene", "text": "x", "char_start": 0, "char_end": 1,
+            "chunk_id": "c1",
+            "doc_id": "d",
+            "play": "P",
+            "work_kind": "play",
+            "kind": "scene",
+            "text": "x",
+            "char_start": 0,
+            "char_end": 1,
         }
         chunk = chunk_from_dict(minimal)
         assert chunk.act is None
@@ -267,9 +279,7 @@ class TestIndexService:
         IndexService(indexed).build()
         assert IndexService(indexed).build(force=True).rebuilt is True
 
-    def test_a_changed_corpus_triggers_a_rebuild(
-        self, indexed: Config, corpus_dir: Path
-    ) -> None:
+    def test_a_changed_corpus_triggers_a_rebuild(self, indexed: Config, corpus_dir: Path) -> None:
         from conftest import write_script
 
         first = IndexService(indexed).build()
@@ -318,9 +328,7 @@ class TestZeroIdfTerms:
     def test_but_term_overlap_still_identifies_the_right_chunks(self) -> None:
         index = BM25Index.build(self._half_corpus(), fingerprint="fp", k1=1.5, b=0.75)
         matched = [
-            cid
-            for cid, hit in zip(index.chunk_ids, index.matches("liege"), strict=True)
-            if hit
+            cid for cid, hit in zip(index.chunk_ids, index.matches("liege"), strict=True) if hit
         ]
         assert matched == ["a", "b"]
 

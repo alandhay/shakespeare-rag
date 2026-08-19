@@ -172,11 +172,28 @@ class RetrievalConfig(BaseModel):
     #: How many candidates the reranker sees. A cross-encoder can only
     #: reorder what it is given, so this is the ceiling on what reranking can
     #: fix -- and the main cost knob, since it is priced per document.
-    rerank_top_n: int = 50
+    #:
+    #: 20 rather than 50: measured on the golden set, the two produce
+    #: *identical* metrics while 20 cuts latency by ~28% and cost by 60%. That
+    #: was 13 queries, though, and a smaller pool can only ever hurt recall or
+    #: tie -- re-run the sweep when the golden set grows.
+    rerank_top_n: int = 20
     rerank_model_id: str = "cohere.rerank-v3-5:0"
     rerank_max_retries: int = 6
     rerank_base_backoff_seconds: float = 0.5
     rerank_max_backoff_seconds: float = 20.0
+    #: Prepend play/act/scene to each chunk before reranking.
+    #:
+    #: On, because it measurably helps: semantic MRR 0.458 -> 0.550 and
+    #: success@10 0.667 -> 0.833, with lexical unchanged at a perfect 1.000.
+    #: A bare mid-scene chunk gives a cross-encoder no idea which play it is
+    #: from, and "the two brothers argue about the inheritance" went from
+    #: missing entirely to rank 10 once it did.
+    #:
+    #: The cost is that the reranker judges text the index never contained, so
+    #: its score is a little less comparable with the arms it is measured
+    #: against. Measured on 13 queries -- re-check as the golden set grows.
+    rerank_include_metadata: bool = True
     #: Which retriever `reranked` wraps by default. Hybrid, because a reranker
     #: cannot recover a chunk that was never retrieved, and hybrid has the
     #: widest pool.

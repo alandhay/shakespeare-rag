@@ -32,16 +32,18 @@ import unicodedata
 #: Split on anything that is not a letter, digit or intra-word apostrophe.
 _TOKEN = re.compile(r"[^\W_]+(?:'[^\W_]+)*", re.UNICODE)
 #: Typographic characters Gutenberg uses that a user will not type.
-_FOLD = str.maketrans({
-    "\u2019": "'",  # right single quotation mark
-    "\u2018": "'",  # left single quotation mark
-    "\u201c": '"',
-    "\u201d": '"',
-    "\u2014": " ",  # em dash, used unspaced as a word separator
-    "\u2013": " ",  # en dash
-    "\u00e6": "ae",
-    "\u0153": "oe",
-})
+_FOLD = str.maketrans(
+    {
+        "\u2019": "'",  # right single quotation mark
+        "\u2018": "'",  # left single quotation mark
+        "\u201c": '"',
+        "\u201d": '"',
+        "\u2014": " ",  # em dash, used unspaced as a word separator
+        "\u2013": " ",  # en dash
+        "\u00e6": "ae",
+        "\u0153": "oe",
+    }
+)
 
 
 def normalise(text: str) -> str:
