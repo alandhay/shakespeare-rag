@@ -590,9 +590,96 @@ test suite. The fusion arithmetic is checked against hand-computed values.
 
 ---
 
+## Steps 7 & 8 — Reranking, and the final comparison ✅
+
+**Status:** complete. All eight steps done.
+
+### Final table
+
+13 golden queries (7 lexical, 6 semantic), 2,067 chunks, fingerprint
+`d4cbc43cf1a53b2a`.
+
+| configuration | recall@1 | recall@10 | success@10 | MRR | nDCG@10 | p50 ms |
+|---|---|---|---|---|---|---|
+| bm25 | 0.462 | 0.769 | 0.769 | 0.529 | 0.585 | **14** |
+| dense | 0.462 | 0.692 | 0.769 | 0.625 | 0.600 | 314 |
+| hybrid | 0.462 | **0.846** | **0.923** | 0.589 | 0.645 | 320 |
+| **reranked** | **0.692** | 0.808 | 0.846 | **0.750** | **0.755** | 1166 |
+| reranked-bm25 | **0.692** | 0.769 | 0.769 | 0.712 | 0.725 | 907 |
+
+| | lexical MRR | semantic MRR |
+|---|---|---|
+| bm25 | 0.764 | 0.256 |
+| dense | 0.589 | **0.667** |
+| hybrid | 0.613 | 0.561 |
+| **reranked** | **1.000** | 0.458 |
+| reranked-bm25 | **1.000** | 0.375 |
+
+### Findings
+
+**The hypothesis held.** BM25 wins lexical, dense wins semantic, and the gap is
+large in both directions.
+
+**Reranking is transformative on lexical queries and only there.** All seven
+lexical queries return at rank 1 — MRR and nDCG@10 both 1.000.
+
+**Reranking makes semantic queries worse** (MRR 0.458 vs dense's 0.667). On
+*"the two brothers argue about the inheritance"* it demotes the correct answer
+— which hybrid found at rank 5 — out of the top ten, preferring a *Julius
+Caesar* scene containing *"Your brother too must die"*. The cross-encoder
+rewards surface overlap, which a descriptive paraphrase does not supply.
+
+**A reranker cannot recover what was never retrieved.** `reranked` (wrapping
+hybrid) answers *"a prince meets his father's ghost"* at rank 2; `reranked-bm25`
+misses it, because BM25 never retrieved it. This is why the reranker wraps the
+widest pool by default.
+
+**Coverage and precision trade against each other.** Found something in the top
+ten: hybrid 12/13, reranked 11/13, bm25 and dense 10/13. Answered at rank 1:
+reranked 9/13, dense 7/13, bm25 and hybrid 6/13.
+
+### What was built
+
+| Module | Purpose |
+|---|---|
+| `bedrock.py` | Shared client construction and retry policy, extracted so embed and rerank cannot drift apart. |
+| `retrieve/rerank.py` | `Reranker` protocol, `BedrockCohereReranker`, `RerankedRetriever`. |
+| `retrieve/registry.py` | `reranked` wraps the configured arm; `reranked-<arm>` wraps any other. |
+
+### Decisions taken
+
+| Decision | Reasoning |
+|---|---|
+| The reranker **wraps** a retriever | A cross-encoder cannot recover a chunk that was never retrieved; its ceiling is the pool. |
+| It wraps **hybrid** by default | Widest pool: 12 of 13 queries answered somewhere in the top ten. |
+| `reranked-<arm>` also supported | Separates "the reranker helped" from "the pool was better" — and the data shows both matter. |
+| Chunks reranked **verbatim** | Prefixing play/act metadata would have the reranker judging text the index never contained, making the number incomparable with the arms it is measured against. An obvious next experiment, not a free one. |
+| Rerank score **replaces** the retriever's | A BM25 18 and a rerank 0.9 mean different things and must never be mixed. |
+| Out-of-range response indices are an error | They would attach a score to the wrong chunk, indistinguishable from a bad ranking. |
+| Retry policy extracted to `bedrock.py` | Two call sites; duplicated throttling logic means fixing throttling bugs twice. |
+
+### Honest caveat
+
+**Thirteen queries is too few.** Several differences above rest on one or two
+queries. The golden set wants 50+, labelled from *each* retriever's candidates
+rather than only BM25's, before anyone tunes on these numbers.
+
+### Quality gates
+
+ruff clean, `mypy --strict` clean, **578 tests passing**, no network calls in
+the test suite. Total AWS spend across the whole project: well under $1.
+
+---
+
 ## Remaining steps
 
-| # | Step | Notes |
+All eight build steps are complete. Suggested next work, in order of likely
+value:
+
+| | Work | Why |
 |---|---|---|
-| 7 | Reranking via Cohere Rerank on Bedrock | **Next.** Hybrid supplies the candidate pool; the reranker restores precision at the top. Access already verified. |
-| 8 | Final comparison across all four configurations | The numbers the project exists to produce. |
+| 1 | **Grow the golden set to 50+ queries** | Nothing else is worth tuning until the numbers can separate close configurations. |
+| 2 | Route by query type | The data says lexical → reranked-BM25, semantic → dense. No single configuration beats that split. |
+| 3 | Rerank top 20 rather than 50 | The answer is nearly always in the top 20, and reranking is priced per document. |
+| 4 | Prefix play/act to reranked text | The obvious candidate explanation for the *Julius Caesar* confusion. |
+| 5 | Cache query embeddings | Dense and hybrid are ~300ms, almost entirely one Bedrock round trip. |

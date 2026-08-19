@@ -18,17 +18,27 @@ from scriptrag.retrieve.registry import (
     available_retrievers,
     build_retrievers,
 )
+from scriptrag.retrieve.rerank import (
+    BedrockCohereReranker,
+    RerankedRetriever,
+    Reranker,
+    RerankError,
+)
 
 __all__ = [
     "ALL_CONFIGURATIONS",
     "FILTER_KEYS",
     "IMPLEMENTED",
     "BM25Retriever",
+    "BedrockCohereReranker",
     "ChunkFilter",
     "DenseRetriever",
     "FilterError",
     "FusedChunk",
     "HybridRetriever",
+    "RerankError",
+    "RerankedRetriever",
+    "Reranker",
     "Result",
     "Retriever",
     "UnknownRetrieverError",

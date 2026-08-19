@@ -327,13 +327,17 @@ class TestBuildQuery:
 
 
 class TestRegistry:
-    def test_unimplemented_configuration_says_which_step(self) -> None:
-        with pytest.raises(UnknownRetrieverError, match="step 7"):
-            build_retrievers(Config(), ["reranked"])
-
     def test_unknown_configuration_lists_the_known_ones(self) -> None:
         with pytest.raises(UnknownRetrieverError, match="Known: bm25"):
             build_retrievers(Config(), ["nonsense"])
+
+    def test_an_unwrappable_arm_is_rejected(self) -> None:
+        with pytest.raises(UnknownRetrieverError, match="cannot rerank"):
+            build_retrievers(Config(), ["reranked-nonsense"])
+
+    def test_reranking_the_reranker_is_rejected(self) -> None:
+        with pytest.raises(UnknownRetrieverError, match="cannot rerank"):
+            build_retrievers(Config(), ["reranked-reranked"])
 
 
 # ----------------------------------------------------------------- harness --

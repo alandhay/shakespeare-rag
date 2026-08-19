@@ -26,8 +26,8 @@ Built in reviewable steps. Current position:
 - [x] **4. Eval harness and golden-set builder CLI**
 - [x] **5. Dense retrieval via Cohere Embed on Bedrock**
 - [x] **6. Hybrid fusion (RRF)**
-- [ ] 7. Reranking via Cohere Rerank on Bedrock
-- [ ] 8. Final comparison across all four configurations
+- [x] **7. Reranking via Cohere Rerank on Bedrock**
+- [x] **8. Final comparison across all four configurations**
 
 ## Setup
 
@@ -116,6 +116,7 @@ src/scriptrag/
   config.py        every tunable value in the system, one file
   logging.py       structlog setup + `log_duration` timing helper
   models.py        domain objects, free of I/O and of boto3/lancedb
+  bedrock.py       shared Bedrock client + retry policy (embed and rerank)
   cli.py           typer entry points — thin, no logic
   ingest/
     sources.py     DocumentSource protocol; local-dir and S3 backends
@@ -140,6 +141,7 @@ src/scriptrag/
     dense.py       DenseRetriever
     fusion.py      reciprocal rank fusion
     hybrid.py      HybridRetriever
+    rerank.py      Cohere Rerank on Bedrock + RerankedRetriever
     registry.py    build configurations by name
   eval/
     metrics.py     recall, success, MRR, nDCG, percentiles -- pure functions
@@ -614,6 +616,88 @@ than an error.
 because "only one arm found this" is the single most useful thing to know when
 a fused result looks wrong.
 
+## Final results
+
+```bash
+uv run scriptrag eval --golden eval/golden.example.jsonl   -C bm25 -C dense -C hybrid -C reranked -C reranked-bm25
+```
+
+13 hand-labelled queries (7 lexical, 6 semantic), 2,067 chunks, corpus
+fingerprint `d4cbc43cf1a53b2a`.
+
+### Overall
+
+| configuration | recall@1 | recall@10 | success@10 | MRR | nDCG@10 | p50 ms |
+|---|---|---|---|---|---|---|
+| bm25 | 0.462 | 0.769 | 0.769 | 0.529 | 0.585 | **14** |
+| dense | 0.462 | 0.692 | 0.769 | 0.625 | 0.600 | 314 |
+| hybrid | 0.462 | **0.846** | **0.923** | 0.589 | 0.645 | 320 |
+| **reranked** | **0.692** | 0.808 | 0.846 | **0.750** | **0.755** | 1166 |
+| reranked-bm25 | **0.692** | 0.769 | 0.769 | 0.712 | 0.725 | 907 |
+
+### By query type
+
+| | lexical MRR | lexical nDCG@10 | semantic MRR | semantic nDCG@10 |
+|---|---|---|---|---|
+| bm25 | 0.764 | 0.817 | 0.256 | 0.314 |
+| dense | 0.589 | 0.616 | **0.667** | **0.581** |
+| hybrid | 0.613 | 0.705 | 0.561 | 0.576 |
+| **reranked** | **1.000** | **1.000** | 0.458 | 0.470 |
+| reranked-bm25 | **1.000** | **1.000** | 0.375 | 0.405 |
+
+### What the numbers say
+
+**The original hypothesis held.** BM25 beats dense on lexical queries
+(MRR 0.764 vs 0.589); dense beats BM25 on semantic ones (0.667 vs 0.256). Each
+tool is better at the job it is built for, and the gap is large.
+
+**Reranking is transformative on lexical queries — and only there.** Every one
+of the seven lexical queries comes back at rank 1: MRR and nDCG@10 both 1.000.
+A cross-encoder reading query and passage together is simply better at judging
+whether a passage contains a specific line than any bag-of-words or
+bi-encoder can be.
+
+**Reranking makes semantic queries worse.** Semantic MRR falls from dense's
+0.667 to 0.458. On *"the scene where the two brothers argue about the
+inheritance"* the reranker actively demotes the correct answer (*As You Like It*
+I.i, which hybrid found at rank 5) out of the top ten entirely, preferring a
+*Julius Caesar* scene containing the line *"Your brother too must die"*. The
+cross-encoder rewards surface overlap, which is exactly what a descriptive
+paraphrase does not provide.
+
+**A reranker cannot recover what was never retrieved**, and the two reranked
+rows prove it. `reranked` (wrapping hybrid) answers *"a prince meets his
+father's ghost"* at rank 2; `reranked-bm25` misses it entirely — because BM25
+never retrieved it, so there was nothing for the reranker to promote. The pool
+sets the ceiling; the reranker only reorders beneath it.
+
+**Coverage and precision are a real trade.** Ranked by "found something
+relevant in the top ten": hybrid 12/13, reranked 11/13, bm25 and dense 10/13.
+Ranked by "answered at rank 1": reranked 9/13, dense 7/13, bm25 and hybrid 6/13.
+Hybrid maximises coverage, reranking maximises precision, and reranking *costs*
+coverage because it can push a correct answer down as well as up.
+
+**Latency spans two orders of magnitude.** BM25 14ms, dense and hybrid ~320ms
+(a Bedrock round trip to embed the query), reranked ~1,170ms (that round trip
+plus a 50-document cross-encoder pass). If a system needed sub-100ms, BM25 is
+the only option here, and the right response would be to improve the chunking
+and the analysis chain rather than to add a model.
+
+### What I would do next
+
+**Not more retrievers — more golden queries.** Thirteen is enough to show the
+shape and nowhere near enough to separate configurations that differ by a few
+points. Several of the differences above rest on one or two queries. Before
+tuning anything, the golden set wants 50+ queries, labelled from *each*
+retriever's candidates rather than only BM25's.
+
+Then, in order of likely value: route by query type (the data says lexical
+should go to reranked-BM25 and semantic to dense, which no single configuration
+beats); rerank only the top 20 rather than 50, since the answer is nearly always
+in the top 20 and the cost is per document; and try prefixing play and act to
+the reranked text, which is the obvious explanation for the *Julius Caesar*
+confusion.
+
 ## Testing
 
 `uv run pytest`. The suite makes **no network calls**: the S3 path is exercised
@@ -622,7 +706,7 @@ so far is the cache, the cleaning pipeline, both sources, the container splitter
 the export and its manifest, the parser, the chunker, the analysis chain, the
 chunk record, the BM25 index, metadata filters, retrieval, the metrics, the
 golden set, the harness, the report, config resolution, ingestion failure
-handling, and the CLI's exit codes and JSON output — **547 tests**.
+handling, and the CLI's exit codes and JSON output — **578 tests**.
 
 `tests/test_corpus_integration.py` additionally runs the real corpus end to end:
 no table-of-contents entry goes missing, plays and poems classify correctly,

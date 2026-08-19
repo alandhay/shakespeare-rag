@@ -46,6 +46,7 @@ from scriptrag.models import Chunk, ChunkReport, IngestReport
 from scriptrag.retrieve import (
     BM25Retriever,
     FilterError,
+    RerankError,
     Result,
     UnknownRetrieverError,
     available_retrievers,
@@ -251,8 +252,8 @@ def search(
     except UnknownRetrieverError as exc:
         console.print(f"[bold red]Configuration error:[/] {exc}")
         raise typer.Exit(code=2) from exc
-    except EmbeddingError as exc:
-        console.print(f"[bold red]Embedding error:[/] {exc}")
+    except (EmbeddingError, RerankError) as exc:
+        console.print(f"[bold red]Bedrock error:[/] {exc}")
         raise typer.Exit(code=2) from exc
     except FilterError as exc:
         console.print(f"[bold red]Filter error:[/] {exc}")

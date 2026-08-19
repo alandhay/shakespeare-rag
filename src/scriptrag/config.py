@@ -169,9 +169,18 @@ class RetrievalConfig(BaseModel):
     rrf_k: float = 60.0
     rrf_weight_bm25: float = 1.0
     rrf_weight_dense: float = 1.0
-    #: How many candidates the reranker sees.
+    #: How many candidates the reranker sees. A cross-encoder can only
+    #: reorder what it is given, so this is the ceiling on what reranking can
+    #: fix -- and the main cost knob, since it is priced per document.
     rerank_top_n: int = 50
     rerank_model_id: str = "cohere.rerank-v3-5:0"
+    rerank_max_retries: int = 6
+    rerank_base_backoff_seconds: float = 0.5
+    rerank_max_backoff_seconds: float = 20.0
+    #: Which retriever `reranked` wraps by default. Hybrid, because a reranker
+    #: cannot recover a chunk that was never retrieved, and hybrid has the
+    #: widest pool.
+    rerank_wraps: str = "hybrid"
 
 
 class EvalConfig(BaseModel):

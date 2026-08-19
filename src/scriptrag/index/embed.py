@@ -20,37 +20,25 @@ persists after each batch, so a crash costs one batch rather than the corpus.
 
 from __future__ import annotations
 
-import json
-import random
-import time
 from collections.abc import Iterator, Sequence
 from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
 
+from scriptrag.bedrock import BedrockError, invoke_with_retry, make_runtime_client
 from scriptrag.config import AWSConfig, IndexConfig
-from scriptrag.logging import get_logger, log_duration
+from scriptrag.logging import get_logger
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from mypy_boto3_bedrock_runtime.client import BedrockRuntimeClient
 
 log = get_logger(__name__)
 
-#: Bedrock error codes worth retrying. Anything else -- bad model id, denied
-#: access, malformed body -- will fail identically on a retry, so failing fast
-#: gives a usable error instead of the same one six backoffs later.
-RETRYABLE_ERROR_CODES = frozenset(
-    {
-        "ThrottlingException",
-        "TooManyRequestsException",
-        "ServiceUnavailableException",
-        "InternalServerException",
-        "ModelNotReadyException",
-        "ModelTimeoutException",
-    }
-)
 
+class EmbeddingError(BedrockError):
+    """Raised when embedding fails in a way retrying will not fix.
 
-class EmbeddingError(RuntimeError):
-    """Raised when embedding fails in a way retrying will not fix."""
+    A subclass of :class:`~scriptrag.bedrock.BedrockError` so callers can catch
+    either the general Bedrock failure or specifically an embedding one.
+    """
 
 
 @runtime_checkable
@@ -105,13 +93,7 @@ class BedrockCohereEmbedder:
     def client(self) -> BedrockRuntimeClient:
         """Created lazily, so importing this module never touches AWS."""
         if self._client is None:
-            import boto3
-
-            session = boto3.Session(
-                profile_name=self._aws.profile,
-                region_name=self._aws.resolved_bedrock_region,
-            )
-            self._client = session.client("bedrock-runtime")
+            self._client = make_runtime_client(self._aws)
         return self._client
 
     def embed_documents(self, texts: Sequence[str]) -> list[list[float]]:
@@ -128,65 +110,25 @@ class BedrockCohereEmbedder:
         return self._invoke([text], self._config.embed_input_type_query)[0]
 
     def _invoke(self, texts: list[str], input_type: str) -> list[list[float]]:
-        from botocore.exceptions import BotoCoreError, ClientError
-
-        body = json.dumps(
-            {
-                "texts": texts,
-                "input_type": input_type,
-                "truncate": self._config.embed_truncate,
-            }
-        )
-
-        last_error: Exception | None = None
-        for attempt in range(1, self._config.embed_max_retries + 1):
-            try:
-                with log_duration(
-                    log,
-                    "embed.invoke",
-                    model=self.model_id,
-                    n_texts=len(texts),
-                    input_type=input_type,
-                    attempt=attempt,
-                ):
-                    response = self.client.invoke_model(modelId=self.model_id, body=body)
-                payload = json.loads(response["body"].read())
-                return self._vectors_from(payload, expected=len(texts))
-
-            except ClientError as exc:
-                code = exc.response.get("Error", {}).get("Code", "")
-                if code not in RETRYABLE_ERROR_CODES:
-                    msg = f"Bedrock rejected the request ({code}): {exc}"
-                    raise EmbeddingError(msg) from exc
-                last_error = exc
-                self._sleep_before_retry(attempt, code)
-
-            except BotoCoreError as exc:
-                # Connection-level problems are worth retrying; a bad endpoint
-                # will simply exhaust the attempts and report itself.
-                last_error = exc
-                self._sleep_before_retry(attempt, type(exc).__name__)
-
-        msg = (
-            f"embedding failed after {self._config.embed_max_retries} attempts: {last_error}"
-        )
-        raise EmbeddingError(msg) from last_error
-
-    def _sleep_before_retry(self, attempt: int, reason: str) -> None:
-        """Exponential backoff with full jitter.
-
-        Jitter is not decoration: without it, concurrent batches retry in
-        lockstep and re-throttle each other on every round.
-        """
-        ceiling = min(
-            self._config.embed_base_backoff_seconds * (2 ** (attempt - 1)),
-            self._config.embed_max_backoff_seconds,
-        )
-        delay = random.uniform(0.0, ceiling)
-        log.warning(
-            "embed.retrying", attempt=attempt, reason=reason, sleep_seconds=round(delay, 3)
-        )
-        time.sleep(delay)
+        try:
+            payload = invoke_with_retry(
+                self.client,
+                model_id=self.model_id,
+                body={
+                    "texts": texts,
+                    "input_type": input_type,
+                    "truncate": self._config.embed_truncate,
+                },
+                max_retries=self._config.embed_max_retries,
+                base_backoff_seconds=self._config.embed_base_backoff_seconds,
+                max_backoff_seconds=self._config.embed_max_backoff_seconds,
+                event="embed.invoke",
+                n_texts=len(texts),
+                input_type=input_type,
+            )
+        except BedrockError as exc:
+            raise EmbeddingError(str(exc)) from exc
+        return self._vectors_from(payload, expected=len(texts))
 
     def _vectors_from(self, payload: dict[str, Any], *, expected: int) -> list[list[float]]:
         raw = payload.get("embeddings")
